@@ -114,6 +114,11 @@ export const signalKey = (packId: string, stickerId: number) => `sig:${packId}:$
 export function setFavorite(key: string, on: boolean) {
   if (!/^(sig:[0-9a-f]{32}:\d+|loc:[0-9a-f]{6,64}|loc:[\w.-]+)$/i.test(key)) throw new Error('bad sticker key');
   db.prepare('INSERT INTO sticker_use (key, uses, favorite) VALUES (?, 0, ?) ON CONFLICT(key) DO UPDATE SET favorite = excluded.favorite').run(key, on ? 1 : 0);
+  // A favourite you had removed (or thrown away in the sorting game) comes back to your stickers
+  if (on && key.startsWith('loc:')) db.prepare('UPDATE sticker_lib SET forgotten = 0 WHERE hash = ? OR id = ?').run(key.slice(4), key.slice(4));
+}
+export function isFavorite(key: string): boolean {
+  return !!db.prepare<[string], { favorite: number }>('SELECT favorite FROM sticker_use WHERE key = ?').get(key)?.favorite;
 }
 
 export interface TopSticker {

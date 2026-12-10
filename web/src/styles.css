@@ -4703,6 +4703,13 @@ video.deleted-media {
   padding-left: 38px;
   max-width: calc(65% + 38px);
 }
+/* Things placed from the message's left edge start at the bubble, not under the picture */
+.msg.in.with-avatar .reactions {
+  left: 48px;
+}
+.msg.in.with-avatar .quick-react {
+  left: 38px;
+}
 .msg-avatar {
   position: absolute;
   left: 0;
@@ -4973,4 +4980,13 @@ video.deleted-media {
   .sorter-undo {
     margin-left: auto;
   }
+}
+
+/* ☆ on a sticker in a chat (favourite) */
+.sticker-fav-btn {
+  font-size: 17px;
+  line-height: 1;
+}
+.sticker-fav-btn.on {
+  color: #f2b01e;
 }

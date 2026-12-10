@@ -780,6 +780,7 @@ const MessageItem = memo(function MessageItem({
 }) {
   const [picker, setPicker] = useState(false);
   const [pinMenu, setPinMenu] = useState(false);
+  const [hovered, setHovered] = useState(false); // once hovered: the sticker ☆ looks up its state
   const waPin = useWaFeature('pinMessages');
   const pinned = useStore((s) => !!s.pins[m.conversationId]?.some((p) => p.messageId === m.id && (!p.expiresAt || p.expiresAt > Date.now())));
   const quickReactions = useQuickReactions();
@@ -844,6 +845,7 @@ const MessageItem = memo(function MessageItem({
       }}
       aria-selected={picking ? picked : undefined}
       onMouseEnter={() => {
+        setHovered(true);
         window.clearTimeout(lingerTimer.current);
         if (lingeringNow && lingeringNow !== stopLinger.current) lingeringNow(); // another message's toolbar goes
         lingeringNow = null;
@@ -1082,6 +1084,7 @@ const MessageItem = memo(function MessageItem({
               <Icon name="pin" size={17} />
             </button>
           )}
+          {hovered && (m.kind === 'sticker' || m.sticker || m.attachments.some((a) => a.sticker && !a.missing && !a.pending)) && <StickerFavButton messageId={m.id} />}
           {canAct && (
             <button className="icon-btn sm" onClick={() => setState({ selecting: { conversationId: m.conversationId, ids: [m.id] } })} aria-label="Select" title="Select messages">
               <Icon name="check" size={18} />
@@ -1123,6 +1126,38 @@ const MessageItem = memo(function MessageItem({
     </div>
   );
 });
+
+/** ☆ on a sticker in a chat: make it one of your favourites (⭐ in the sticker picker), or not. */
+function StickerFavButton({ messageId }: { messageId: number }) {
+  const [info, setInfo] = useState<{ key: string; favorite: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.messageSticker(messageId).then(
+      (r) => live && setInfo(r),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [messageId]);
+  if (!info) return null;
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      await api.stickerFavorite(info.key, !info.favorite);
+      setInfo({ ...info, favorite: !info.favorite });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const label = info.favorite ? 'Remove from favourite stickers' : 'Add to favourite stickers';
+  return (
+    <button className={`icon-btn sm sticker-fav-btn${info.favorite ? ' on' : ''}`} onClick={() => void toggle()} disabled={busy} aria-label={label} title={label}>
+      {info.favorite ? '★' : '☆'}
+    </button>
+  );
+}
 
 function StickerImage({ sticker, onLoad, onOpen }: { sticker: NonNullable<Message['sticker']>; onLoad: () => void; onOpen?: () => void }) {
   const [failed, setFailed] = useState(false);

@@ -114,7 +114,9 @@ the picker's ⋯ → "Search words…" (`learned = 0`), or learned: sending a st
 calls `/api/stickers/learn` with the search (`learned = 1`, `uses` counts). `/api/stickers/search` puts
 tag matches first (yours weigh 3×, learned 1–2× by uses), then pack names and text. Signal pack stickers
 can have words too (hidden packs are skipped). The picker's "Remove from stickers" is the sticker
-manager's forget; "Undo" is `/api/stickers/restore`.
+manager's forget; "Undo" is `/api/stickers/restore`. Stickers in a chat get a ☆ in the hover toolbar:
+`GET /api/messages/:id/sticker` gives the sticker's key (adding a WhatsApp one to the library if needed)
+and whether it's a favourite; favouriting a forgotten `loc:` sticker un-forgets it.
 
 Look-alikes: the background worker also takes each sticker's fingerprint (`sticker_lib.look`: a 64-bit
 difference hash of 9×9 pixels over white + average colour, via ffmpeg; '' when unreadable) once text and pictures are done; it runs

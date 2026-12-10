@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-10',
+    date: '10 December 2026',
+    items: [
+      'Fixed: in group chats, reactions under a message showed up beside the sender’s picture instead of under the message.',
+      'Stickers in a chat have a ☆ in their hover menu: add them to your favourite stickers straight from the chat (Signal stickers too, also from packs you haven’t installed). A sticker you had removed comes back when you make it a favourite.',
+    ],
+  },
+  {
     id: '2026-11-24-13',
     date: '24 November 2026',
     items: ['Messenger Web can be installed as an app on your phone or computer (Chrome: ⋮ → “Install app” / “Add to Home screen”), with a proper app icon. It also works with a proxy password in front of it.'],

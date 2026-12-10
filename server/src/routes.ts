@@ -29,7 +29,7 @@ import { PIN_DURATIONS, applyPin, applyUnpin, listPins } from './pins.js';
 import { waha } from './waha-api.js';
 import { groupRoutes } from './groups.js';
 import { decide, decideLookAlikes, lookAlikesToSort, nextToSort, undecide, undoLookAlikesOk } from './stickersort.js';
-import { hiddenPacks, learnTag, libKey, restoreToLibrary, searchTags, setStickerTags, stickerTags, readingProgress, recordStickerUse, searchLibrary, searchPictures, setFavorite, setPackHidden, signalKey, topStickers } from './stickerlib.js';
+import { addToLibrary, hiddenPacks, isFavorite, learnTag, libKey, restoreToLibrary, searchTags, setStickerTags, stickerTags, readingProgress, recordStickerUse, searchLibrary, searchPictures, setFavorite, setPackHidden, signalKey, topStickers } from './stickerlib.js';
 import { cancelDownload, choiceSize, downloadState, installedModel, modelChoices, removeModel, startDownload } from './models.js';
 import { addImages, createPack, deletePack, forgetStickers, localStickers, packsMatching, stickerMime, updatePack } from './stickerpacks.js';
 import { importStickersFromFolder, backupDir, backupFileInfo, backupMediaWaiting, cancelBackupImport, receiveBackupUpload, refreshBackupInfo, startBackupImport, startMediaScan } from './wabackup.js';
@@ -1352,6 +1352,22 @@ export function buildRouter(log: (level: 'info' | 'warn' | 'error', msg: string)
     else applyUnpin(m, 'self');
     return listPins(c.id);
   };
+  // The sticker a message holds, and whether it's one of your favourites (the ☆ on stickers in a chat)
+  r.get('/api/messages/:id/sticker', (ctx) => {
+    const m = message(ctx);
+    let key: string | null = null;
+    const ref = m.sticker && !m.deleted ? (JSON.parse(m.sticker) as { packId: string; stickerId: number }) : null;
+    if (ref?.packId) key = `sig:${String(ref.packId).toLowerCase()}:${Number(ref.stickerId)}`;
+    else if (m.attachments && !m.deleted) {
+      const a = (JSON.parse(m.attachments) as Attachment[]).find((x) => x.sticker);
+      if (a) {
+        addToLibrary(a.id); // not there yet (an older message): now it is
+        key = libKey(a.id);
+      }
+    }
+    if (!key) throw new HttpError(404, 'No sticker');
+    return { key, favorite: isFavorite(key) };
+  });
   r.post('/api/messages/:id/pin', pinRoute(true));
   r.delete('/api/messages/:id/pin', pinRoute(false));
 

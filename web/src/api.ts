@@ -112,6 +112,7 @@ export const api = {
   cancelModelDownload: () => call<ModelsInfo>('POST', '/api/models/cancel'),
   removeModel: () => call<ModelsInfo>('DELETE', '/api/models'),
   searchStickers: (q: string) => call<StickerSearch>('GET', `/api/stickers/search?q=${encodeURIComponent(q)}`),
+  messageSticker: (id: number) => call<{ key: string; favorite: boolean }>('GET', `/api/messages/${id}/sticker`),
   stickerFavorite: (key: string, on: boolean) => call<TopStickers>('POST', '/api/stickers/favorite', { key, on }),
   createStickerPack: (title: string, ids: string[]) => call<LocalStickers>('POST', '/api/stickers/local', { title, ids }),
   updateStickerPack: (id: string, patch: { title?: string; add?: string[]; remove?: string[]; order?: string[] }) => call<LocalStickers>('POST', `/api/stickers/local/${encodeURIComponent(id)}`, patch),
