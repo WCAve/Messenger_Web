@@ -1,6 +1,8 @@
 """Reading on your phone clears the unread count here, on GOWS (whatsmeow's "read-self" receipts and
-"mark chat as read/unread", which WAHA only passes on as raw engine events)."""
-# server-env: MOCK_WA_ENGINE=GOWS
+"mark chat as read/unread", which WAHA only passes on as raw engine events). Also: the resync after
+WhatsApp's connection was down (read up to the message it names, not newer ones), and a chat named by a
+privacy id WAHA couldn't place at first (asked again)."""
+# server-env: MOCK_WA_ENGINE=GOWS WA_LID_RETRY_MS=500
 import sys, time, json, urllib.request
 from datetime import datetime, timezone
 from playwright.sync_api import sync_playwright
@@ -12,8 +14,8 @@ raw = lambda mid: mid.split('_')[2]
 iso = lambda: datetime.now(timezone.utc).isoformat()
 row = lambda t: f'.chat-row-wrap:has(.chat-title:text-is("{t}"))'
 def badge(t):
-    b = page.locator(row(t) + ' .badge')
-    return b.inner_text().strip() if b.count() else ''
+    texts = page.locator(row(t) + ' .badge').all_inner_texts()  # one step: the badge can go in between
+    return texts[0].strip() if texts else ''
 def until(fn, what, secs=10):
     end = time.time() + secs
     while time.time() < end:
@@ -44,6 +46,28 @@ with sync_playwright() as p:
     raw_event('events.MarkChatAsRead', {'JID': '120363000000000001@g.us', 'Timestamp': iso(), 'Action': {'read': False}, 'FromFullSync': False})
     until(lambda: page.locator(row('Familie') + ' .badge, ' + row('Familie') + ' .unread-dot').count() > 0, 'Familie marked unread')
     print('mark chat unread ok')
+
+    # Resync after WhatsApp's connection was down: read up to the message it names; a newer one stays unread
+    raw_event('events.MarkChatAsRead', {'JID': '120363000000000001@g.us', 'Timestamp': iso(), 'Action': {'read': True, 'messageRange': {'lastMessageTimestamp': int(time.time())}}, 'FromFullSync': False})
+    until(lambda: badge('Familie') == '', 'Familie read again')
+    wa('/mock/incoming', {'from': 'sanne', 'group': True, 'text': 'Een'}); until(lambda: badge('Familie') == '1', 'Familie 1')
+    cut = int(time.time()); time.sleep(1.2)
+    wa('/mock/incoming', {'from': 'sanne', 'group': True, 'text': 'Twee, later'}); until(lambda: badge('Familie') == '2', 'Familie 2')
+    raw_event('events.MarkChatAsRead', {'JID': '120363000000000001@g.us', 'Timestamp': iso(), 'Action': {'read': True, 'messageRange': {'lastMessageTimestamp': cut}}, 'FromFullSync': True})
+    until(lambda: badge('Familie') == '1', 'resync: read up to the first, the later one still unread'); print('resync ok')
+    # A resync without a message to go by changes nothing
+    raw_event('events.MarkChatAsRead', {'JID': '120363000000000001@g.us', 'Timestamp': iso(), 'Action': {'read': True}, 'FromFullSync': True})
+    time.sleep(1); assert badge('Familie') == '1', badge('Familie')
+
+    # A chat named by a privacy id WAHA can't place yet: nothing (and a line in the log); once WAHA
+    # knows the number, the next read lands
+    wa('/mock/incoming', {'from': 'jan', 'text': 'Vier'}); until(lambda: badge('Jan Bakker') not in ('', '0'), 'Jan unread again')
+    lid = '55500011122233@lid'
+    raw_event('events.MarkChatAsRead', {'JID': lid, 'Timestamp': iso(), 'Action': {'read': True}, 'FromFullSync': False})
+    time.sleep(1); assert badge('Jan Bakker') not in ('', '0'), 'read in an unplaced chat'
+    wa('/mock/config', {'lidMap': {lid: '31655500001@c.us'}}); time.sleep(0.7)
+    raw_event('events.MarkChatAsRead', {'JID': lid, 'Timestamp': iso(), 'Action': {'read': True}, 'FromFullSync': False})
+    until(lambda: badge('Jan Bakker') == '', 'Jan read via the privacy id once WAHA knows it'); print('privacy id ok')
     page.screenshot(path=S + '/e2e77.png')
     assert not errors, errors
     b.close()

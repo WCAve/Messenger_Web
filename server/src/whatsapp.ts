@@ -214,7 +214,8 @@ export async function resolve(jid: unknown): Promise<string | null> {
   if (!j.endsWith('@lid')) return j;
   if (lidCache.has(j)) return lidCache.get(j) ?? j;
   const stored = kvGet(`lid:${j}`);
-  if (stored !== undefined) {
+  // Known, or unknown and asked about less than a day ago (WAHA learns numbers over time)
+  if (stored !== undefined && (stored || Date.now() - Number(kvGet(`lidtry:${j}`) ?? 0) < 24 * 3600_000)) {
     lidCache.set(j, stored || null);
     return stored || j;
   }
@@ -223,6 +224,7 @@ export async function resolve(jid: unknown): Promise<string | null> {
     const pn = r?.pn ? bare(r.pn) : null;
     lidCache.set(j, pn);
     kvSet(`lid:${j}`, pn ?? '');
+    if (!pn) kvSet(`lidtry:${j}`, String(Date.now()));
     if (pn) kvSet(`lidof:${pn}`, j);
     return pn ?? j;
   } catch {
@@ -1655,11 +1657,14 @@ function phoneUnread(conv: ConversationRow, unreadCount: number, live = false) {
   if (conv.last_message_at) emitConversation(conv.id);
 }
 
-/** You read this chat on your phone (up to a moment, or all of it): read here too, mark cleared. */
-function phoneRead(conv: ConversationRow, upToTs?: number) {
+/**
+ * You read this chat on your phone (up to a moment, or all of it): read here too. `clearMark`: the whole
+ * chat was marked read there, so a "marked as unread" goes too (default: when it's all of it).
+ */
+function phoneRead(conv: ConversationRow, upToTs?: number, clearMark = !upToTs) {
   const n = markConversationRead(conv.id, upToTs);
   noteWaRead(conv.id, upToTs && upToTs < Date.now() ? upToTs : Date.now());
-  const marked = !!conv.marked_unread && !upToTs;
+  const marked = !!conv.marked_unread && clearMark;
   if (marked) {
     kvSet(`wa_unread:${conv.wa_id}`, '0');
     setConversationFlags(conv.id, { markedUnread: false });
@@ -1670,14 +1675,16 @@ function phoneRead(conv: ConversationRow, upToTs?: number) {
 /**
  * GOWS: reading on your phone comes as whatsmeow events (WAHA passes them on only as engine.event):
  *  - Receipt of type "read-self": these messages were read on one of your devices;
- *  - MarkChatAsRead: the whole chat marked read, or "marked as unread" (Action.read false).
+ *  - MarkChatAsRead: the whole chat marked read (up to its last message, Action.messageRange), or "marked
+ *    as unread" (Action.read false). After WhatsApp's connection was down these come again as a resync
+ *    (FromFullSync): a read is still applied, but only up to the message it names, never "up to now".
+ * Chats are often named by privacy id (…@lid); one WAHA couldn't place before is asked about again.
  */
 async function gowsRead(event: string, d: Json) {
-  if (!d || d.FromFullSync) return;
+  if (!d) return;
   if (event === 'events.Receipt') {
     if (d.Type !== 'read-self') return;
-    const jid = await resolve(String(d.Chat ?? ''));
-    const conv = jid ? findWaChat(jid) : undefined;
+    const conv = await readChat(d.Chat);
     if (!conv) return;
     const ids: string[] = Array.isArray(d.MessageIDs) ? d.MessageIDs.map(String) : [];
     let upTo = 0;
@@ -1689,13 +1696,46 @@ async function gowsRead(event: string, d: Json) {
     if (upTo) phoneRead(conv, upTo);
     return;
   }
-  const jid = await resolve(String(d.JID ?? ''));
-  const conv = jid ? findWaChat(jid) : undefined;
+  const conv = await readChat(d.JID);
   if (!conv) return;
-  const read = d.Action?.read ?? d.Action?.Read;
+  const a = d.Action ?? {};
+  const read = a.read ?? a.Read;
+  const range = a.messageRange ?? a.MessageRange ?? {};
+  const lastS = Number(range.lastMessageTimestamp ?? range.LastMessageTimestamp ?? 0); // seconds
+  const upTo = lastS > 0 ? lastS * 1000 + 999 : 0;
+  if (d.FromFullSync) {
+    // A resync: what the phone's state was. Only a read with its last message is safe to apply
+    if (read === true && upTo) phoneRead(conv, upTo, false);
+    return;
+  }
   if (read === false) return phoneUnread(conv, -1, true); // "Mark as unread" on the phone
-  phoneRead(conv);
+  phoneRead(conv, undefined, true);
 }
+
+const unplaced = new Map<string, number>(); // privacy id → when WAHA was last asked again
+const LID_RETRY_MS = Number(process.env.WA_LID_RETRY_MS ?? 10 * 60_000); // tests: shorter
+/** The chat a read signal is about, by its id (number or privacy id); logged once when it can't be placed. */
+async function readChat(raw: unknown): Promise<ConversationRow | undefined> {
+  const id = idString(raw);
+  if (!id) return undefined;
+  let jid = await resolve(id);
+  let conv = jid ? findWaChat(jid) : undefined;
+  if (!conv && id.endsWith('@lid') && Date.now() - (unplaced.get(bare(id)) ?? 0) > LID_RETRY_MS) {
+    // A privacy id WAHA couldn't place earlier (remembered as unknown): ask again
+    const l = bare(id);
+    unplaced.set(l, Date.now());
+    lidCache.delete(l);
+    if (kvGet(`lid:${l}`) === '') kvSet(`lidtry:${l}`, '0'); // resolve() asks WAHA again
+    jid = await resolve(l);
+    conv = jid ? findWaChat(jid) : undefined;
+  }
+  if (!conv && !readUnmatched.has(id)) {
+    readUnmatched.add(id);
+    log.info(`whatsapp: read on your phone in a chat that can't be matched here (${id.replace(/\d(?=\d{4})/g, '•')})`);
+  }
+  return conv;
+}
+const readUnmatched = new Set<string>();
 
 /** Which other raw GOWS events show up (once each in the log): tells what more could be synced. */
 const rawSeen = new Set<string>();

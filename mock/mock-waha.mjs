@@ -243,7 +243,7 @@ const archivedOnPhone = new Set(); // POST /mock/archive {"jid":…,"archived":t
 const profile = { name: 'Wouter', status: 'Hallo daar', picture: null };
 // POST /mock/config. silentMessages: like WAHA's WEBJS engine sometimes does, new messages stop being passed on
 // (the connection stays up; they're still in WhatsApp Web to fetch) until the session is restarted.
-const mockConfig = { messagesDelayMs: 0, mediaDelayMs: 0, fileDelayMs: 0, silentMessages: false };
+const mockConfig = { messagesDelayMs: 0, mediaDelayMs: 0, fileDelayMs: 0, silentMessages: false, lidMap: {} }; // lidMap: privacy id → number WAHA knows (later)
 const stats = { singleFetches: 0, pages: [], restarts: 0 }; // GET /mock/stats
 const pinnedOnPhone = new Set(); // POST /mock/pin {"jid":…,"pinned":true} changes it
 const markedUnread = new Set([PEOPLE.lid.id]); // "Mark as unread" on the phone (WEBJS: unreadCount -1)
@@ -623,7 +623,7 @@ const server = http.createServer(async (req, res) => {
     const lid = p.match(new RegExp(`^/api/${SESSION}/lids/([^/]+)$`));
     if (lid) {
       const l = decodeURIComponent(lid[1]);
-      return json(res, 200, { lid: l, pn: l === ME.lid ? ME.id : null });
+      return json(res, 200, { lid: l, pn: l === ME.lid ? ME.id : (mockConfig.lidMap[l] ?? null) });
     }
     if (p.startsWith('/api/files/')) {
       if (mockConfig.fileDelayMs) await new Promise((r) => setTimeout(r, mockConfig.fileDelayMs));

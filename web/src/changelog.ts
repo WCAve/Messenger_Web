@@ -12,6 +12,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-12',
+    date: '12 December 2026',
+    items: [
+      'Fixed (WhatsApp, GOWS engine): chats you read on your phone often stayed unread here, mostly after WhatsApp’s connection had dropped (e.g. overnight) and for chats WhatsApp names by a privacy id instead of a phone number.',
+    ],
+  },
+  {
     id: '2026-12-10',
     date: '10 December 2026',
     items: [

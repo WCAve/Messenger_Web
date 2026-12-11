@@ -68,7 +68,7 @@ Small settings, caches and one-off flags. `<x>` is a variable part.
 | `wa_me` | your WhatsApp id |
 | `emoji_usage` | how often you use each emoji (shared by all browsers) |
 | `avatar_rev:<id>`, `wa_avatar_rev:<jid>` | bumped when a picture changes, so browsers reload it |
-| `lid:<lid>`, `lidof:<number>` | WhatsApp privacy id ↔ number links (`''` = asked, none) |
+| `lid:<lid>`, `lidof:<number>` | WhatsApp privacy id ↔ number links (`''` = asked, none; asked again after a day, `lidtry:<lid>` = when) |
 | `wa_pin:`, `wa_mute:`, `wa_arch:`, `wa_unread:<jid>` | last state seen on the phone, to sync only changes |
 | `wa_history_v2`, `wa_hist_complete:<jid>` | history import progress |
 | `wa_read_at:<convId>` | when you last read a WhatsApp chat (here, or the phone said 0 unread); messages sent before it come in as read |
@@ -92,6 +92,12 @@ The app works with either; it asks WAHA which one runs (`state.engine`, from the
   GOWS: whatsmeow's `{Info, Message}` with the protobuf message in Go field names). `wamsg.ts` reads both
   into one shape (`waFacts`): type, media details, mentions, forwarded, view-once, pin notices, HD copies,
   and (GOWS) the number behind a privacy id. Read message details through it, not `_data`.
+- **Reads on the phone (GOWS)**: only as raw `engine.event`s: `events.Receipt` type `read-self` (messages read
+  on one of your devices) and `events.MarkChatAsRead` (whole chat; `read: false` = marked unread). After
+  WhatsApp's connection was down they come again with `FromFullSync`: applied only up to
+  `Action.messageRange.lastMessageTimestamp`, never "up to now". GOWS's chat list has no unread counts, so
+  there's nothing to compare against afterwards. Chats are often named by privacy id; one WAHA couldn't place
+  is asked about again (at most every 10 minutes), and an unmatched one is logged once.
 - **Which chat**: WEBJS puts the chat in `to` for your own messages and in `from` otherwise; GOWS always puts
   the chat in `from`, and in groups puts the sender in `to`/`participant` (you, for your own; null in
   one-to-one chats). Use `chatOf(m)` (whatsapp.ts), never `fromMe ? to : from`. GOWS group message ids end
