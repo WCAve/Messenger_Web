@@ -1674,7 +1674,9 @@ function phoneRead(conv: ConversationRow, upToTs?: number, clearMark = !upToTs) 
 
 /**
  * GOWS: reading on your phone comes as whatsmeow events (WAHA passes them on only as engine.event):
- *  - Receipt of type "read-self": these messages were read on one of your devices;
+ *  - Receipt from you (IsFromMe) of type "read" (or "read-self" when read receipts are off; "played" /
+ *    "played-self" for voice notes): these messages were read on one of your devices. A "read" from
+ *    someone else is them reading yours (message.ack handles that);
  *  - MarkChatAsRead: the whole chat marked read (up to its last message, Action.messageRange), or "marked
  *    as unread" (Action.read false). After WhatsApp's connection was down these come again as a resync
  *    (FromFullSync): a read is still applied, but only up to the message it names, never "up to now".
@@ -1683,7 +1685,8 @@ function phoneRead(conv: ConversationRow, upToTs?: number, clearMark = !upToTs) 
 async function gowsRead(event: string, d: Json) {
   if (!d) return;
   if (event === 'events.Receipt') {
-    if (d.Type !== 'read-self') return;
+    const t = String(d.Type ?? '');
+    if (!(t === 'read-self' || t === 'played-self' || ((t === 'read' || t === 'played') && d.IsFromMe === true))) return;
     const conv = await readChat(d.Chat);
     if (!conv) return;
     const ids: string[] = Array.isArray(d.MessageIDs) ? d.MessageIDs.map(String) : [];

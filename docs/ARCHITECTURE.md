@@ -92,8 +92,9 @@ The app works with either; it asks WAHA which one runs (`state.engine`, from the
   GOWS: whatsmeow's `{Info, Message}` with the protobuf message in Go field names). `wamsg.ts` reads both
   into one shape (`waFacts`): type, media details, mentions, forwarded, view-once, pin notices, HD copies,
   and (GOWS) the number behind a privacy id. Read message details through it, not `_data`.
-- **Reads on the phone (GOWS)**: only as raw `engine.event`s: `events.Receipt` type `read-self` (messages read
-  on one of your devices) and `events.MarkChatAsRead` (whole chat; `read: false` = marked unread). After
+- **Reads on the phone (GOWS)**: only as raw `engine.event`s: `events.Receipt` from you (`IsFromMe`) of type `read`
+  (`read-self` when read receipts are off; `played`/`played-self` for voice notes): messages read on one of
+  your devices and `events.MarkChatAsRead` (whole chat; `read: false` = marked unread). After
   WhatsApp's connection was down they come again with `FromFullSync`: applied only up to
   `Action.messageRange.lastMessageTimestamp`, never "up to now". GOWS's chat list has no unread counts, so
   there's nothing to compare against afterwards. Chats are often named by privacy id; one WAHA couldn't place

@@ -1,4 +1,5 @@
-"""Reading on your phone clears the unread count here, on GOWS (whatsmeow's "read-self" receipts and
+"""Reading on your phone clears the unread count here, on GOWS (whatsmeow's read receipts from you: "read",
+or "read-self" with read receipts off; and
 "mark chat as read/unread", which WAHA only passes on as raw engine events). Also: the resync after
 WhatsApp's connection was down (read up to the message it names, not newer ones), and a chat named by a
 privacy id WAHA couldn't place at first (asked again)."""
@@ -38,6 +39,13 @@ with sync_playwright() as p:
     m3 = wa('/mock/incoming', {'from': 'jan', 'text': 'Drie'}); until(lambda: badge('Jan Bakker') == '1', 'Jan 1 unread')
     raw_event('events.Receipt', {'Chat': '31655500001@s.whatsapp.net', 'IsFromMe': False, 'MessageIDs': [raw(m3['id'])], 'Timestamp': iso(), 'Type': 'read'})
     time.sleep(1); assert badge('Jan Bakker') == '1', badge('Jan Bakker')
+    # The usual case (read receipts on): opening the chat on your phone gives a plain "read" receipt from
+    # you, in a group too
+    raw_event('events.Receipt', {'Chat': '31655500001@s.whatsapp.net', 'Sender': '31600000009@s.whatsapp.net', 'IsFromMe': True, 'IsGroup': False, 'MessageIDs': [raw(m3['id'])], 'Timestamp': iso(), 'Type': 'read'})
+    until(lambda: badge('Jan Bakker') == '', 'Jan read after a read receipt from you')
+    g = wa('/mock/incoming', {'from': 'sanne', 'group': True, 'text': 'Groepje'}); until(lambda: badge('Familie') not in ('', '0'), 'Familie unread')
+    raw_event('events.Receipt', {'Chat': '120363000000000001@g.us', 'Sender': '31600000009@s.whatsapp.net', 'IsFromMe': True, 'IsGroup': True, 'MessageIDs': [g['id'].split('_')[2]], 'Timestamp': iso(), 'Type': 'read'})
+    until(lambda: badge('Familie') == '', 'Familie read after a read receipt from you'); print('read receipt from you ok')
 
     # Group: the whole chat marked read on the phone, then marked unread
     wa('/mock/incoming', {'from': 'sanne', 'group': True, 'text': 'Groepsbericht'}); until(lambda: badge('Familie') not in ('', '0'), 'Familie unread')
