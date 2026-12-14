@@ -1142,7 +1142,19 @@ export function getMessage(id: number) {
   return msgById.get(id);
 }
 export function findMessage(conversationId: number, sentTs: number) {
-  return msgByTs.get(conversationId, sentTs) ?? repairOwnTimestamp(sentTs, conversationId);
+  return msgByTs.get(conversationId, sentTs) ?? byEditTs(conversationId, sentTs) ?? repairOwnTimestamp(sentTs, conversationId);
+}
+
+/**
+ * Signal: an edit has a timestamp of its own, and a later edit (or a reaction, reply, deletion) points at
+ * the newest version by that timestamp, not at the original. kv `editts:<conversation>:<ts>` → message id.
+ */
+export function noteEditTimestamp(conversationId: number, ts: number, messageId: number) {
+  if (Number.isFinite(ts) && ts > 0) kvSet(`editts:${conversationId}:${ts}`, String(messageId));
+}
+function byEditTs(conversationId: number, ts: number): MessageRow | undefined {
+  const id = kvGet(`editts:${conversationId}:${ts}`);
+  return id ? getMessage(Number(id)) : undefined;
 }
 
 /**

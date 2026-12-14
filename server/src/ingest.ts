@@ -24,6 +24,7 @@ import {
   markConversationRead,
   messageDto,
   nameForKey,
+  noteEditTimestamp,
   recordReceipt,
   repairOwnTimestamp,
   self,
@@ -172,6 +173,7 @@ function applyEdit(conv: ConversationRow, edit: Json) {
       edited: 1,
     }),
   );
+  noteEditTimestamp(conv.id, Number(dm.timestamp), target.id); // the next edit points at this version
   if (preview?.image) fetchAttachment(preview.image.id).catch(() => {});
   emitConversation(conv);
 }

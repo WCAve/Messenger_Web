@@ -69,6 +69,7 @@ Small settings, caches and one-off flags. `<x>` is a variable part.
 | `emoji_usage` | how often you use each emoji (shared by all browsers) |
 | `avatar_rev:<id>`, `wa_avatar_rev:<jid>` | bumped when a picture changes, so browsers reload it |
 | `lid:<lid>`, `lidof:<number>` | WhatsApp privacy id ↔ number links (`''` = asked, none; asked again after a day, `lidtry:<lid>` = when) |
+| `editts:<conversation>:<ts>` | Signal: an edit's own timestamp → message id (later edits, reactions and replies point at the newest version; `findMessage` looks here too) |
 | `wa_pin:`, `wa_mute:`, `wa_arch:`, `wa_unread:<jid>` | last state seen on the phone, to sync only changes |
 | `wa_history_v2`, `wa_hist_complete:<jid>` | history import progress |
 | `wa_read_at:<convId>` | when you last read a WhatsApp chat (here, or the phone said 0 unread); messages sent before it come in as read |

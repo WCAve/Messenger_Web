@@ -112,6 +112,7 @@ import {
   conversationMedia,
   getConversation,
   getMessage,
+  noteEditTimestamp,
   getSelfProfile,
   setSelfProfile,
   getOrCreateDirect,
@@ -1292,7 +1293,8 @@ export function buildRouter(log: (level: 'info' | 'warn' | 'error', msg: string)
     const c = getConversation(m.conversation_id)!;
     const quote = m.quote ? (JSON.parse(m.quote) as { sentTs: number; author: string; text?: string | null }) : null;
     if (isWa(c)) await wa(() => editWa(c, m, text, ranges));
-    else await signalApi.send({
+    else {
+      const sent = await signalApi.send({
       number: account,
       recipients: [recipientFor(c)],
       ...apiText(text, ranges),
@@ -1300,7 +1302,11 @@ export function buildRouter(log: (level: 'info' | 'warn' | 'error', msg: string)
       quote_timestamp: quote?.sentTs,
       quote_author: quote ? addressForKey(quote.author) : undefined,
       quote_message: quote ? quote.text ?? '' : undefined,
-    });
+      });
+      // Other devices may point at this version by its own timestamp (your phone editing it again, a reaction)
+      const ts = sentTimestamp(sent);
+      if (ts) noteEditTimestamp(c.id, ts, m.id);
+    }
     const updated = emitMessageRow(m.id, { body: text, ranges: rangesJson, preview: null, edited: 1 })!;
     emitConversation(c);
     return messageDto(updated);

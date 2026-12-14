@@ -14,7 +14,10 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: '2026-12-14',
     date: '14 December 2026',
-    items: ['Fixed (WhatsApp, GOWS engine): opening a chat on your phone now marks it read here too. Before, only “mark as read” from the chat list came through.'],
+    items: [
+      'Fixed (Signal): when someone edited a message a second time (or more), only the first edit showed up here.',
+      'Fixed (WhatsApp, GOWS engine): opening a chat on your phone now marks it read here too. Before, only “mark as read” from the chat list came through.',
+    ],
   },
   {
     id: '2026-12-12',

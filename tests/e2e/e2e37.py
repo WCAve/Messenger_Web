@@ -36,6 +36,11 @@ with sync_playwright() as p:
     page.wait_for_selector('.msg:has-text("Zie je om 9") .edited-btn', timeout=8000)
     items = history('.msg:has-text("Zie je om 9")'); print('signal:', items)
     assert 'Zie je om 8' in items[1] and items[1].startswith('Original')
+    # ... and edits again: Signal points the second edit at the first edit's own timestamp
+    sig('/mock/envelope', {'from': 'alice', 'envelope': {'editMessage': {'targetSentTimestamp': ts + 5, 'dataMessage': {'timestamp': ts + 9, 'message': 'Zie je om 10'}}}})
+    page.wait_for_selector('.msg:has-text("Zie je om 10") .edited-btn', timeout=8000)
+    items = history('.msg:has-text("Zie je om 10")'); print('signal, twice:', items)
+    assert len(items) == 3 and 'Zie je om 9' in items[1] and 'Zie je om 8' in items[2], items
     # 3. Jan edits a WhatsApp message
     page.click(row('Jan Bakker')); page.wait_for_selector('.msg:has-text("Kijk eens")')
     mm = wa('/mock/incoming', {'from': 'jan', 'text': 'Ik kom om 3 uur'})
