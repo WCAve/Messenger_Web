@@ -115,6 +115,12 @@ The app works with either; it asks WAHA which one runs (`state.engine`, from the
   archive flags, so nothing of that is copied from the phone.
 - Switching engines needs linking again (a QR code); the stored messages stay (same WhatsApp ids).
 
+## Signal: sending
+
+Every `/v2/send` carries `notify_self: false` (signal-api.ts). Left out, signal-cli-rest-api turns it on
+("backwards compatibility"), also for groups, and your own phone then gets each group message as an
+incoming one from yourself instead of the "sent from another device" copy.
+
 ## Sticker search words and look-alikes
 
 `sticker_tags` (key as in `sticker_use`: `loc:<hash>` or `sig:<pack>:<id>`) holds search words: typed in

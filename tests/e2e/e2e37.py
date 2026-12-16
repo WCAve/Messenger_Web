@@ -29,6 +29,10 @@ with sync_playwright() as p:
     print('own:', items)
     assert len(items) == 3 and 'Derde versie' in items[0] and 'Tweede versie' in items[1] and 'Eerste versie' in items[2], items
     assert items[2].startswith('Original') and items[0].startswith('Now'), items
+    # Sends never ask signal-cli to notify yourself (else your phone shows group messages as from someone else)
+    sends = json.loads(urllib.request.urlopen('http://127.0.0.1:8080/mock/sent').read())
+    sends = [x for x in sends if 'path' not in x]  # /v2/send (other actions carry a path)
+    assert sends and all(x.get('notify_self') is False for x in sends), [x.get('notify_self') for x in sends]
     # 2. Alice edits a message she sent
     ts = sig('/mock/incoming', {'from': 'alice', 'text': 'Zie je om 8'})['timestamp']
     page.wait_for_selector('.msg:has-text("Zie je om 8")')

@@ -111,7 +111,11 @@ export const signalApi = {
     mentions?: { start: number; length: number; author: string }[];
     /** The url must start with https:// and appear in the message; title is required. */
     link_preview?: { url: string; title: string; description?: string; base64_thumbnail?: string };
-  }) => call<SendResponse>('POST', '/v2/send', body, 180_000),
+  }) =>
+    // notify_self: false, always. Left out, the API turns it ON ("backwards compatibility"), also for
+    // groups: your own phone then gets each group message as an incoming one from yourself (on the left)
+    // instead of the "sent from another device" copy.
+    call<SendResponse>('POST', '/v2/send', { ...body, notify_self: false }, 180_000),
 
   react: (number: string, body: { recipient: string; reaction: string; target_author: string; timestamp: number }) =>
     call<void>('POST', `/v1/reactions/${enc(number)}`, body),

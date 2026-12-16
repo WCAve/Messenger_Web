@@ -12,6 +12,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-16',
+    date: '16 December 2026',
+    items: ['Fixed (Signal): group messages you send from here showed up on your phone as if someone else sent them (on the left, with a notification). They now show as your own, on the right.'],
+  },
+  {
     id: '2026-12-14',
     date: '14 December 2026',
     items: [
