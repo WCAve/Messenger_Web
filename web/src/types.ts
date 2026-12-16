@@ -119,6 +119,7 @@ export interface Attachment {
   sticker?: boolean; // WhatsApp sticker
   pending?: boolean; // WhatsApp history: not on the server yet, fetched when opened (can take a while)
   missing?: boolean; // WhatsApp couldn't provide it any more
+  motion?: boolean; // WhatsApp motion photo: the short video that goes with the photo
 }
 
 export interface Member {

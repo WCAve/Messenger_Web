@@ -51,7 +51,8 @@ function unwrap(msg: Json): { content: Json; viewOnce: boolean } {
       content.viewOnceMessageV2?.message ??
       content.viewOnceMessageV2Extension?.message ??
       content.documentWithCaptionMessage?.message ??
-      content.deviceSentMessage?.message;
+      content.deviceSentMessage?.message ??
+      content.associatedChildMessage?.message; // e.g. a motion photo's video
     if (!inner) break;
     if (content.viewOnceMessage || content.viewOnceMessageV2 || content.viewOnceMessageV2Extension) viewOnce = true;
     content = inner;
@@ -91,6 +92,11 @@ export interface WaFacts {
   pin: { unpin: boolean; parent: string | null; seconds: number | null } | null;
   /** The original's raw id, when this is WhatsApp's HD copy of a photo or video */
   hdParent: string | null;
+  /**
+   * A motion photo's video: WhatsApp sends the photo, then the short video linked to it (association
+   * MOTION_PHOTO = 12, the video has motionPhotoPresentationOffsetMS). `parent`: the photo's raw id, if named.
+   */
+  motion: { parent: string | null } | null;
   /** The phone number behind a privacy id (GOWS tells it with the message): [lid, pn] */
   lidPair: [string, string] | null;
 }
@@ -144,6 +150,12 @@ export function waFacts(m: Json): WaFacts {
   const at = assoc?.associationType;
   const hd = assoc && (/DUAL_UPLOAD/.test(String(at)) || [5, 10].includes(Number(at)));
   const hdParent = hd ? keyId(assoc.parentMessageKey) : null;
+  const motionAssoc = !!assoc && (/MOTION_PHOTO/.test(String(at)) || Number(at) === 12);
+  const paired = String(ctxOf(content).pairedMediaType ?? '');
+  const motion =
+    motionAssoc || (type === 'video' && (media?.motionPhotoPresentationOffsetMs != null || media?.motionPhotoPresentationOffsetMS != null)) || paired === 'MOTION_PHOTO_CHILD' || paired === '6'
+      ? { parent: motionAssoc ? keyId(assoc.parentMessageKey) : null }
+      : null;
 
   const sender = String(info.Sender ?? '');
   const alt = String(info.SenderAlt ?? '');
@@ -166,8 +178,15 @@ export function waFacts(m: Json): WaFacts {
     thumbnail: typeof thumb === 'string' && thumb.length < 40_000 ? thumb : null,
     pin,
     hdParent,
+    motion,
     lidPair,
   };
+}
+
+/** The contextInfo of whatever the content is (media, text). */
+function ctxOf(content: Json): Json {
+  for (const k of Object.keys(content ?? {})) if (content[k]?.contextInfo) return content[k].contextInfo;
+  return {};
 }
 
 function webjsFacts(m: Json, d: Json): WaFacts {
@@ -178,6 +197,7 @@ function webjsFacts(m: Json, d: Json): WaFacts {
     pin = { unpin: Number(d.pinMessageType) === 2, parent: keyId(d.pinParentKey ?? d.parentMsgKey), seconds: s && s > 0 ? s : null };
   }
   const hdParent = /DUAL_UPLOAD/.test(String(d.associationType ?? '')) ? keyId(d.parentMsgKey) : null;
+  const motion = /MOTION_PHOTO/.test(String(d.associationType ?? '')) || Number(d.associationType) === 12 ? { parent: keyId(d.parentMsgKey) } : null;
   const body = typeof d.body === 'string' ? d.body : '';
   return {
     type: pin ? 'pinned_message' : t === 'poll_creation' || d.pollName ? 'poll_creation' : t,
@@ -195,6 +215,7 @@ function webjsFacts(m: Json, d: Json): WaFacts {
     thumbnail: body.length < 40_000 && /^\/9j\//.test(body) ? body : null,
     pin,
     hdParent,
+    motion,
     lidPair: null,
   };
 }

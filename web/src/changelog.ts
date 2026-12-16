@@ -14,7 +14,10 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: '2026-12-16',
     date: '16 December 2026',
-    items: ['Fixed (Signal): group messages you send from here showed up on your phone as if someone else sent them (on the left, with a notification). They now show as your own, on the right.'],
+    items: [
+      'WhatsApp motion photos show as one photo with “▶ Motion”: click it to play the moving part. Before, they showed as a photo plus a separate short video. Recent ones already stored that way are joined after the update.',
+      'Fixed (Signal): group messages you send from here showed up on your phone as if someone else sent them (on the left, with a notification). They now show as your own, on the right.',
+    ],
   },
   {
     id: '2026-12-14',

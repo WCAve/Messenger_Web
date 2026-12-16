@@ -161,7 +161,9 @@ function toGows(m) {
     case 'reaction': Message = { reactionMessage: { key: { ID: rawOf(d.target) }, text: d.emoji ?? '👍' } }; break;
     default: Message = contextInfo ? { extendedTextMessage: { text: m.body, contextInfo } } : { conversation: m.body };
   }
-  if (d.associationType) Message.messageContextInfo = { messageAssociation: { associationType: 10, parentMessageKey: { ID: rawOf(d.parentMsgKey?._serialized ?? d.parentMsgKey?.id ?? d.parentMsgKey) } } };
+  const ASSOC = { HD_VIDEO_DUAL_UPLOAD: 5, HD_IMAGE_DUAL_UPLOAD: 10, MOTION_PHOTO: 12 };
+  if (d.associationType === 'MOTION_PHOTO' && Message.videoMessage) Message.videoMessage.motionPhotoPresentationOffsetMS = 1200;
+  if (d.associationType) Message.messageContextInfo = { messageAssociation: { associationType: ASSOC[d.associationType] ?? 10, parentMessageKey: { ID: rawOf(d.parentMsgKey?._serialized ?? d.parentMsgKey?.id ?? d.parentMsgKey) } } };
   const { isViewOnce, ...top } = m; // eslint-disable-line no-unused-vars
   // WAHA's GOWS: "from" is always the chat; "to" and "participant" the sender in groups (you, for your
   // own), nothing in one-to-one chats; a group message's id ends with the sender, also your own

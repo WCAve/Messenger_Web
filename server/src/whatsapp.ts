@@ -388,6 +388,13 @@ async function afterConnectSteps() {
   if (state.status !== 'connected') return;
   await refreshDirectory().catch((e) => log.warn(`whatsapp: contacts: ${(e as Error).message}`));
   kvSet('wa_directory_v1', 'done');
+  if (kvGet('wa_motion_v1') !== 'done' && state.status === 'connected') {
+    const r = await joinStoredMotionPhotos().catch((e) => (log.warn(`whatsapp: motion photos: ${(e as Error).message}`), null));
+    if (r) {
+      kvSet('wa_motion_v1', 'done');
+      if (r.candidates) log.info(`whatsapp: motion photos stored as photo + video: ${r.joined} of ${r.candidates} possible pairs joined`);
+    }
+  }
   if (kvGet('wa_hd_pairs_v2') !== 'done') {
     const r = await mergeStoredHdPairs().catch((e) => (log.warn(`whatsapp: HD pairs: ${(e as Error).message}`), null));
     if (r) {
@@ -1209,6 +1216,57 @@ async function mergeHdCopy(parent: MessageRow, m: Json, extId: string, history: 
 }
 
 /**
+ * A motion photo's video joins its photo: added to the photo's attachments, marked `motion`. During a
+ * history import it isn't downloaded (the photo is what matters); the link is remembered either way.
+ */
+async function addMotion(parent: MessageRow, m: Json, extId: string, history: boolean): Promise<MessageRow> {
+  kvSet(`waalias:${extRawOf(extId)}`, String(parent.id));
+  const atts: Attachment[] = parent.attachments ? JSON.parse(parent.attachments) : [];
+  if (atts.some((a) => a.motion) || history || !m.hasMedia) return parent;
+  const a = await downloadMedia(m, extId).catch(() => null);
+  if (!a) return parent;
+  a.motion = true;
+  delete a.caption;
+  const row = updateMessage(parent.id, { attachments: JSON.stringify([...atts, a]) });
+  if (row) emitMessage(row);
+  return row ?? parent;
+}
+
+/**
+ * One-off, once connected: motion photos stored as two messages (a photo, then a video from the same
+ * person within a few seconds) before they were recognised. Only pairs WhatsApp confirms (the video
+ * names the photo) are joined. Recent ones only, a few at a time.
+ */
+export async function joinStoredMotionPhotos(): Promise<{ candidates: number; joined: number }> {
+  const pairs = db
+    .prepare<[number], { a: number; b: number; a_ext: string; b_ext: string; chat: string; a_att: string; b_att: string }>(
+      `SELECT a.id AS a, b.id AS b, a.ext_id AS a_ext, b.ext_id AS b_ext, c.wa_id AS chat, a.attachments AS a_att, b.attachments AS b_att
+       FROM messages a JOIN messages b ON b.conversation_id = a.conversation_id AND b.author = a.author AND b.id > a.id
+         AND b.sent_ts >= a.sent_ts AND b.sent_ts < a.sent_ts + 5000
+       JOIN conversations c ON c.id = a.conversation_id
+       WHERE c.network = 'whatsapp' AND a.attachments LIKE '%"image/%' AND b.attachments LIKE '%"video/%'
+         AND a.attachments NOT LIKE '%"motion":true%' AND (b.body IS NULL OR b.body = '')
+         AND a.ext_id IS NOT NULL AND b.ext_id IS NOT NULL AND a.deleted = 0 AND b.deleted = 0 AND a.received_at > ?
+       ORDER BY b.id DESC LIMIT 60`,
+    )
+    .all(Date.now() - 30 * 86_400_000);
+  let joined = 0;
+  for (const p of pairs) {
+    if (state.status !== 'connected') break;
+    const mb = await waha.message(p.chat, p.b_ext, false).catch(() => null);
+    await pause(1500);
+    const motion = mb?._data ? waFacts(mb).motion : null;
+    if (!motion || (motion.parent && extRawOf(motion.parent) !== extRawOf(p.a_ext))) continue;
+    const a = getMessage(p.a), b = getMessage(p.b);
+    if (!a || !b) continue;
+    if (!a.reactions && b.reactions) updateMessage(a.id, { reactions: b.reactions });
+    joinMotion(getMessage(a.id)!, b, true);
+    joined++;
+  }
+  return { candidates: pairs.length, joined };
+}
+
+/**
  * One-off, once connected: HD pairs stored as two messages before they were recognised. Only pairs
  * WhatsApp confirms (the copy names the original) are merged: a photo really sent twice stays.
  */
@@ -1341,6 +1399,19 @@ async function ingestMessageNow(m: Json, opts: { history?: boolean } = {}): Prom
       kvSet(`waalias:${extRawOf(extId)}`, String(child.id));
       return child;
     }
+  }
+
+  // Motion photos: the photo, then its short video linked to it. WhatsApp shows one photo that can
+  // move; so do we: the video goes with the photo (attachment marked `motion`).
+  let motionWaiting: MessageRow | undefined; // this is a photo whose video came first
+  if (facts.motion?.parent) {
+    const parentRaw = extRawOf(facts.motion.parent);
+    const parent = findMessageByExt(parentRaw);
+    if (parent) return addMotion(parent, m, extId, !!opts.history);
+    kvSet(`wamotion_wait:${parentRaw}`, extId); // the photo isn't here yet: stored as a video until it is
+  } else {
+    const v = kvGet(`wamotion_wait:${extRawOf(extId)}`);
+    motionWaiting = v ? findMessageByExt(v) : undefined;
   }
 
   const isGroup = chatId.endsWith('@g.us');
@@ -1496,9 +1567,26 @@ async function ingestMessageNow(m: Json, opts: { history?: boolean } = {}): Prom
     for (const x of pending) add.run(x.id, x.chat, x.msg, row.id, ts);
   }
   if (row && readEarlier && extId) queueSeen(conv, extId);
+  // A motion photo whose video came first: the video moves into the photo
+  if (row && motionWaiting) return joinMotion(row, motionWaiting, !opts.history);
   if (row && !opts.history) {
     emitMessage(row);
     emitConversation(conv.id);
+  }
+  return row;
+}
+
+/** Move a motion photo's video (stored as a message of its own) into its photo. */
+function joinMotion(photo: MessageRow, video: MessageRow, live: boolean): MessageRow {
+  const v = (JSON.parse(video.attachments ?? '[]') as Attachment[])[0];
+  const atts = JSON.parse(photo.attachments ?? '[]') as Attachment[];
+  const row = v && !atts.some((a) => a.motion) ? updateMessage(photo.id, { attachments: JSON.stringify([...atts, { ...v, motion: true, caption: undefined }]) }) ?? photo : photo;
+  db.prepare('DELETE FROM messages WHERE id = ?').run(video.id);
+  if (video.ext_id) kvSet(`waalias:${extRawOf(video.ext_id)}`, String(photo.id));
+  broadcast({ type: 'remove', conversationId: video.conversation_id, messageId: video.id });
+  if (live) {
+    emitMessage(row);
+    emitConversation(photo.conversation_id);
   }
   return row;
 }

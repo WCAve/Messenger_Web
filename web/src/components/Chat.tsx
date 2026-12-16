@@ -14,7 +14,7 @@
  *
  * What each network can do comes from capsFor (networks.ts); the server decides how to send.
  */
-import { type ClipboardEvent, type DragEvent, Fragment, type KeyboardEvent, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ClipboardEvent, type DragEvent, Fragment, type KeyboardEvent, type ReactNode, type SyntheticEvent, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type RichText, type UploadLimits, api, attachmentUrl, thumbUrl, tinyBehind, uploadInPieces } from '../api';
 import { emojiForCode, replaceShortcodes, searchEmoji } from '../emoji';
 import { Emojified } from '../emoji/render';
@@ -722,6 +722,37 @@ let lingeringNow: (() => void) | null = null;
 
 const shapeOf = (a: Attachment) => (a.width && a.height ? `${a.width} / ${a.height}` : '4 / 3');
 
+/**
+ * A motion photo: "▶ Motion" on the photo plays its short video over it, once, with sound; then the
+ * photo again. (Inside the photo's button, so it's a span: a click on it doesn't open the photo.)
+ */
+function MotionPlay({ video }: { video: Attachment }) {
+  const [playing, setPlaying] = useState(false);
+  const toggle = (e: SyntheticEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setPlaying((p) => !p);
+  };
+  return (
+    <>
+      {playing && (
+        <video className="motion-video" src={attachmentUrl(video.id)} autoPlay playsInline disablePictureInPicture onEnded={() => setPlaying(false)} onClick={toggle} aria-label="Motion" />
+      )}
+      <span
+        className={`motion-tag${playing ? ' on' : ''}`}
+        role="button"
+        tabIndex={0}
+        onClick={toggle}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && toggle(e)}
+        aria-label={playing ? 'Stop the motion' : 'Play the motion'}
+        title={playing ? 'Stop' : 'Motion photo: play it'}
+      >
+        {playing ? '■' : '▶\uFE0E'} Motion
+      </span>
+    </>
+  );
+}
+
 function GifVideo({ a, onLoad, single }: { a: Attachment; onLoad?: () => void; single: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   return (
@@ -811,8 +842,11 @@ const MessageItem = memo(function MessageItem({
 
   // A WhatsApp sticker is an attachment marked as one (Signal's come from sticker packs).
   const waSticker = !m.deleted && m.kind === 'sticker' && !m.sticker ? m.attachments.find((a) => a.sticker) ?? null : null;
-  const visual = waSticker ? [] : m.attachments.filter((a) => a.contentType.startsWith('image/') || isLoopingMedia(a));
-  const others = waSticker ? [] : m.attachments.filter((a) => !visual.includes(a));
+  // A motion photo's short video goes with its photo (played from the photo), not as a video of its own
+  const motion = m.attachments.find((a) => a.motion && !a.missing && !a.pending) ?? null;
+  const shown = m.attachments.filter((a) => !a.motion);
+  const visual = waSticker ? [] : shown.filter((a) => a.contentType.startsWith('image/') || isLoopingMedia(a));
+  const others = waSticker ? [] : shown.filter((a) => !visual.includes(a));
   const jumbo = !m.deleted && !m.attachments.length && !m.quote && isJumbomoji(m.body);
   const sticker = !m.deleted && m.kind === 'sticker' ? m.sticker : null;
   const canAct = !m.deleted && m.status !== 'pending' && m.status !== 'failed';
@@ -935,6 +969,7 @@ const MessageItem = memo(function MessageItem({
                   />
                   {i === 3 && visual.length > 4 && <span className="more-images">+{visual.length - 4}</span>}
                   {isLoopingMedia(a) && <span className="gif-tag">GIF</span>}
+                  {i === 0 && motion && <MotionPlay video={motion} />}
                 </button>
               ),
             )}

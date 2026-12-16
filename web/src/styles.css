@@ -4990,3 +4990,30 @@ video.deleted-media {
 .sticker-fav-btn.on {
   color: #f2b01e;
 }
+
+/* WhatsApp motion photo: the photo's short video plays over it */
+.motion-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+.motion-tag {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.motion-tag:hover,
+.motion-tag.on {
+  background: rgba(0, 0, 0, 0.75);
+}

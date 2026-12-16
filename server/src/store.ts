@@ -91,6 +91,7 @@ export interface Attachment {
   sticker?: boolean; // WhatsApp sticker (a WebP image)
   gif?: boolean; // silent looping video (Signal's GIFs)
   missing?: boolean; // WhatsApp: the file couldn't be fetched any more (old media)
+  motion?: boolean; // WhatsApp motion photo: the short video that goes with the photo before it
 }
 
 export interface Quote {
@@ -932,7 +933,7 @@ export function conversationMedia(
   const all: { messageId: number; sentAt: number; author: string; attachment: Attachment }[] = [];
   for (const m of rows) {
     for (const a of JSON.parse(m.attachments!) as Attachment[]) {
-      if (a.missing || a.gif || a.sticker || a.contentType === 'image/gif' || a.contentType === 'image/webp') continue;
+      if (a.missing || a.motion || a.gif || a.sticker || a.contentType === 'image/gif' || a.contentType === 'image/webp') continue;
       if (a.contentType.startsWith('image/') || a.contentType.startsWith('video/')) all.push({ messageId: m.id, sentAt: m.sent_ts, author: m.author, attachment: a });
     }
   }

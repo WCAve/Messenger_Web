@@ -93,6 +93,11 @@ The app works with either; it asks WAHA which one runs (`state.engine`, from the
   GOWS: whatsmeow's `{Info, Message}` with the protobuf message in Go field names). `wamsg.ts` reads both
   into one shape (`waFacts`): type, media details, mentions, forwarded, view-once, pin notices, HD copies,
   and (GOWS) the number behind a privacy id. Read message details through it, not `_data`.
+- **Motion photos**: the photo, then a short video linked to it (`messageAssociation` MOTION_PHOTO = 12; the
+  video has `motionPhotoPresentationOffsetMS`). The video is added to the photo's attachments with `motion: true`
+  (shown as "▶ Motion" on the photo, left out of the media list). A video that comes first is stored as is
+  (kv `wamotion_wait:<photo>`) and moved into the photo when it arrives. One-off `joinStoredMotionPhotos` (kv
+  `wa_motion_v1`) joins recent pairs stored before, when WhatsApp confirms the link.
 - **Reads on the phone (GOWS)**: only as raw `engine.event`s: `events.Receipt` from you (`IsFromMe`) of type `read`
   (`read-self` when read receipts are off; `played`/`played-self` for voice notes): messages read on one of
   your devices and `events.MarkChatAsRead` (whole chat; `read: false` = marked unread). After
