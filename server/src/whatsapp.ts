@@ -388,11 +388,18 @@ async function afterConnectSteps() {
   if (state.status !== 'connected') return;
   await refreshDirectory().catch((e) => log.warn(`whatsapp: contacts: ${(e as Error).message}`));
   kvSet('wa_directory_v1', 'done');
-  if (kvGet('wa_motion_v1') !== 'done' && state.status === 'connected') {
+  // v2: v1 gave up on pairs WhatsApp didn't answer for; now tried again on the next starts (three at most)
+  if (kvGet('wa_motion_v2') !== 'done' && state.status === 'connected') {
     const r = await joinStoredMotionPhotos().catch((e) => (log.warn(`whatsapp: motion photos: ${(e as Error).message}`), null));
     if (r) {
-      kvSet('wa_motion_v1', 'done');
-      if (r.candidates) log.info(`whatsapp: motion photos stored as photo + video: ${r.joined} of ${r.candidates} possible pairs joined`);
+      const tries = Number(kvGet('wa_motion_tries') ?? 0) + 1;
+      kvSet('wa_motion_tries', String(tries));
+      if (!r.unanswered || tries >= 3) kvSet('wa_motion_v2', 'done');
+      if (r.candidates)
+        log.info(
+          `whatsapp: motion photos stored as photo + video: ${r.joined} of ${r.candidates} possible pairs joined` +
+            `${r.notMotion ? `, ${r.notMotion} aren't motion photos` : ''}${r.unanswered ? `, ${r.unanswered} WhatsApp didn't answer for (tried again next start)` : ''}`,
+        );
     }
   }
   if (kvGet('wa_hd_pairs_v2') !== 'done') {
@@ -1237,7 +1244,7 @@ async function addMotion(parent: MessageRow, m: Json, extId: string, history: bo
  * person within a few seconds) before they were recognised. Only pairs WhatsApp confirms (the video
  * names the photo) are joined. Recent ones only, a few at a time.
  */
-export async function joinStoredMotionPhotos(): Promise<{ candidates: number; joined: number }> {
+export async function joinStoredMotionPhotos(): Promise<{ candidates: number; joined: number; unanswered: number; notMotion: number }> {
   const pairs = db
     .prepare<[number], { a: number; b: number; a_ext: string; b_ext: string; chat: string; a_att: string; b_att: string }>(
       `SELECT a.id AS a, b.id AS b, a.ext_id AS a_ext, b.ext_id AS b_ext, c.wa_id AS chat, a.attachments AS a_att, b.attachments AS b_att
@@ -1251,19 +1258,37 @@ export async function joinStoredMotionPhotos(): Promise<{ candidates: number; jo
     )
     .all(Date.now() - 30 * 86_400_000);
   let joined = 0;
+  let unanswered = 0;
+  let notMotion = 0;
+  const done = new Set<number>();
   for (const p of pairs) {
-    if (state.status !== 'connected') break;
-    const mb = await waha.message(p.chat, p.b_ext, false).catch(() => null);
-    await pause(1500);
-    const motion = mb?._data ? waFacts(mb).motion : null;
-    if (!motion || (motion.parent && extRawOf(motion.parent) !== extRawOf(p.a_ext))) continue;
+    if (done.has(p.b)) continue;
+    if (state.status !== 'connected') {
+      unanswered++;
+      continue;
+    }
+    let mb: Json = null;
+    for (let i = 0; i < 2 && !mb?._data; i++) {
+      mb = await waha.message(p.chat, p.b_ext, false).catch(() => null);
+      await pause(i ? 4000 : 1500);
+    }
+    if (!mb?._data) {
+      unanswered++;
+      continue;
+    }
+    const motion = waFacts(mb).motion;
+    if (!motion || (motion.parent && extRawOf(motion.parent) !== extRawOf(p.a_ext))) {
+      notMotion++;
+      continue;
+    }
+    done.add(p.b);
     const a = getMessage(p.a), b = getMessage(p.b);
     if (!a || !b) continue;
     if (!a.reactions && b.reactions) updateMessage(a.id, { reactions: b.reactions });
     joinMotion(getMessage(a.id)!, b, true);
     joined++;
   }
-  return { candidates: pairs.length, joined };
+  return { candidates: pairs.length, joined, unanswered, notMotion };
 }
 
 /**

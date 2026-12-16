@@ -12,6 +12,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-16-2',
+    date: '16 December 2026',
+    items: ['Motion photos stored as a photo plus a video before: the ones WhatsApp didn’t answer for the first time are tried again on the next starts.'],
+  },
+  {
     id: '2026-12-16',
     date: '16 December 2026',
     items: [
