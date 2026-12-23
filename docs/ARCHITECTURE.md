@@ -126,6 +126,12 @@ Every `/v2/send` carries `notify_self: false` (signal-api.ts). Left out, signal-
 ("backwards compatibility"), also for groups, and your own phone then gets each group message as an
 incoming one from yourself instead of the "sent from another device" copy.
 
+**File names matter**: signal-cli ignores the type we give a file. It goes by the name's ending, else by the
+first bytes, and then takes WebP for a WAV sound (both start with `RIFF`): a sticker sent as `file` became a
+voice message. `sendName` (attachments.ts) always adds an ending. From 0.102 names with a space, bracket or
+accent must be in quotes or the send is refused; `sendV2` (signal-api.ts) adds them once the API complains.
+The Signal mock copies both.
+
 ## Sticker search words and look-alikes
 
 `sticker_tags` (key as in `sticker_use`: `loc:<hash>` or `sig:<pack>:<id>`) holds search words: typed in

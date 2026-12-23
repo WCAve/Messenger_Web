@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-23',
+    date: '23 December 2026',
+    items: [
+      'Fixed (Signal): stickers from your own packs could show up on phones as a voice message that won’t play. They now arrive as a picture. Ones you already sent stay as they are.',
+      'Fixed (Signal): files with a space, bracket or accent in their name, like “my photo (1).jpg”, couldn’t be sent with the newest Signal API (0.102).',
+    ],
+  },
+  {
     id: '2026-12-16-2',
     date: '16 December 2026',
     items: ['Motion photos stored as a photo plus a video before: the ones WhatsApp didn’t answer for the first time are tried again on the next starts.'],

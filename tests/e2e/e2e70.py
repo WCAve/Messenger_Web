@@ -44,7 +44,8 @@ with sync_playwright() as p:
         if sent: break
         time.sleep(0.25)
     head = sent[0]['base64_attachments'][0].split('base64,')[0]; print('Signal got:', head, sent[0]['attachment_sizes'])
-    assert head.startswith('data:audio/mp4;filename=Voice message') and '.m4a' in head, head
+    name = sent[0]['attachment_names'][0]
+    assert head.startswith('data:audio/mp4;') and name.startswith('Voice message') and name.endswith('.m4a'), (head, name)
     assert dur and dur != float('inf') and 1.5 < dur < 4, f'preview length {dur}'
     page.wait_for_selector('.msg.out .voice .voice-badge:not(.audio-file)', timeout=8000); print('shown as a voice message')
 

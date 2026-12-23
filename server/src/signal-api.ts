@@ -37,6 +37,33 @@ async function call<T>(method: string, path: string, body?: unknown, timeoutMs =
 
 const enc = encodeURIComponent;
 
+/**
+ * File names in "data:<type>;filename=<name>;base64,…". From 0.102 the API refuses the whole send
+ * ("Invalid attachment metadata") when a name with a space, bracket or accent isn't in quotes; up to 0.101
+ * the quotes would become part of the name. So: quotes from the first time it complains.
+ */
+let quoteNames = false;
+function quoted(dataUri: string): string {
+  const end = dataUri.indexOf(';base64,');
+  const at = dataUri.indexOf(';filename=');
+  if (at < 0 || end < at) return dataUri;
+  const name = dataUri.slice(at + 10, end);
+  if (/^[\w.+-]+$/.test(name)) return dataUri;
+  return `${dataUri.slice(0, at)};filename="${name.replace(/["\\]/g, '\\$&')}"${dataUri.slice(end)}`;
+}
+async function sendV2(body: { base64_attachments?: string[] }): Promise<SendResponse> {
+  const post = () =>
+    call<SendResponse>('POST', '/v2/send', { ...body, ...(quoteNames && body.base64_attachments ? { base64_attachments: body.base64_attachments.map(quoted) } : {}), notify_self: false }, 180_000);
+  try {
+    return await post();
+  } catch (e) {
+    // Refused while reading the request: nothing was sent yet, so trying again can't send it twice
+    if (quoteNames || !body.base64_attachments || !/Invalid attachment metadata/i.test((e as Error).message)) throw e;
+    quoteNames = true;
+    return post();
+  }
+}
+
 export interface About {
   versions: string[];
   build: number;
@@ -115,7 +142,7 @@ export const signalApi = {
     // notify_self: false, always. Left out, the API turns it ON ("backwards compatibility"), also for
     // groups: your own phone then gets each group message as an incoming one from yourself (on the left)
     // instead of the "sent from another device" copy.
-    call<SendResponse>('POST', '/v2/send', { ...body, notify_self: false }, 180_000),
+    sendV2(body),
 
   react: (number: string, body: { recipient: string; reaction: string; target_author: string; timestamp: number }) =>
     call<void>('POST', `/v1/reactions/${enc(number)}`, body),

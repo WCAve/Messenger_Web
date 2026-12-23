@@ -89,6 +89,16 @@ const EXT: Record<string, string> = {
   'application/pdf': '.pdf',
 };
 
+/**
+ * The name a file is sent under, always with an ending. signal-cli goes by the ending, not by the type we
+ * give it; without one it looks at the first bytes and takes a WebP picture for a WAV sound file (both
+ * start with "RIFF"), so a sticker showed up on phones as a voice message that won't play.
+ */
+export function sendName(a: { filename?: string | null; contentType: string }): string {
+  const name = (a.filename || 'file').replace(/[;,\r\n/\\]/g, '_');
+  return path.extname(name) ? name : name + (EXT[a.contentType] ?? '');
+}
+
 /** Store an outgoing attachment; returns its local id. */
 export function saveOutgoing(data: Buffer, contentType: string, filename?: string): string {
   const id = newOutgoingId(contentType, filename);

@@ -296,6 +296,25 @@ function seed() {
   void t1;
 }
 
+// ---------- attachments, the way the real thing reads them ----------
+/**
+ * signal-cli-rest-api 0.102 reads "data:<type>;filename=<name>" as strict MIME parameters: a name with a
+ * space, bracket or accent must be in quotes, or the whole send is refused. Returns the name, or null.
+ */
+function attachmentName(dataUri) {
+  const params = dataUri.slice(0, dataUri.lastIndexOf('base64,') - 1).split(/;(.*)/s)[1] ?? '';
+  if (!params) return '';
+  const m = params.match(/^\s*filename=(?:"((?:[^"\\\r\n]|\\.)*)"|([!#$%&'*+.^_`|~0-9A-Za-z-]+))$/);
+  return m ? (m[1]?.replace(/\\(.)/g, '$1') ?? m[2]) : null;
+}
+/** signal-cli ignores the type it's told: it goes by the name's ending, else by the first bytes, and then takes WebP ("RIFF…") for a WAV. */
+function signalCliType(name, bytes) {
+  const byName = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.mp4': 'video/mp4', '.pdf': 'application/pdf' }[path.extname(name).toLowerCase()];
+  if (byName) return byName;
+  const head = bytes.subarray(0, 4).toString('latin1');
+  return head === 'RIFF' ? 'audio/x-wav' : head === '\x89PNG' ? 'image/png' : head.startsWith('GIF8') ? 'image/gif' : head.startsWith('\xff\xd8\xff') ? 'image/jpeg' : 'application/octet-stream';
+}
+
 // ---------- http ----------
 function json(res, status, data) {
   res.writeHead(status, { 'content-type': 'application/json' });
@@ -470,7 +489,10 @@ const server = http.createServer(async (req, res) => {
       const b = await body(req);
       await new Promise((r) => setTimeout(r, 150)); // signal-cli assigns the timestamp a moment after the request
       const ts = Date.now();
-      sent.push({ ...b, base64_attachments: b.base64_attachments?.map((a) => a.slice(0, 60) + '…'), attachment_sizes: b.base64_attachments?.map((a) => Buffer.from(a.slice(a.indexOf('base64,') + 7), 'base64').length), ts });
+      const names = (b.base64_attachments ?? []).map(attachmentName);
+      if (names.includes(null)) return json(res, 400, { error: 'Invalid attachment metadata: mime: invalid media parameter' });
+      const bytesOf = (a) => Buffer.from(a.slice(a.lastIndexOf('base64,') + 7), 'base64');
+      sent.push({ ...b, attachment_names: names, attachment_types: b.base64_attachments?.map((a, i) => signalCliType(names[i], bytesOf(a))), base64_attachments: b.base64_attachments?.map((a) => a.slice(0, 60) + '…'), attachment_sizes: b.base64_attachments?.map((a) => Buffer.from(a.slice(a.indexOf('base64,') + 7), 'base64').length), ts });
       if (String(b.message).includes('fail')) return json(res, 400, { error: 'Mock failure: recipient unreachable' });
       if (b.edit_timestamp) return json(res, 201, [{ timestamp: String(ts) }]); // edits: no receipts or auto-reply
       const recipient = b.recipients?.[0];

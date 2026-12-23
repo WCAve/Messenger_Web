@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fetchAttachment, isSafeId, localPath, newOutgoingId, saveOutgoing } from './attachments.js';
+import { fetchAttachment, isSafeId, localPath, newOutgoingId, saveOutgoing, sendName } from './attachments.js';
 import { db } from './db.js';
 import { fillMessageSizes, parseImageSize } from './mediasize.js';
 import { makeThumb, thumbIfReady, thumbable } from './thumbs.js';
@@ -327,7 +327,7 @@ const MIME_EXT: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.
 const noExt = (s: string) => s.replace(/\.(jpg|webp)$/, '');
 
 function readBase64(a: Attachment) {
-  return `data:${a.contentType};filename=${(a.filename ?? 'file').replace(/[;,\r\n/\\]/g, '_')};base64,${fs.readFileSync(localPath(a.id)).toString('base64')}`;
+  return `data:${a.contentType};filename=${sendName(a)};base64,${fs.readFileSync(localPath(a.id)).toString('base64')}`;
 }
 
 /**
@@ -1035,7 +1035,7 @@ export function buildRouter(log: (level: 'info' | 'warn' | 'error', msg: string)
       const id = saveOutgoing(buf, type, name);
       const dims = type.startsWith('image/') ? parseImageSize(buf) : null; // known right away, so the bubble doesn't jump
       attachments.push({ id, contentType: type, filename: name, size: buf.length, ...(dims ?? {}), ...(f.voiceNote && type.startsWith('audio/') ? { voiceNote: true } : {}) });
-      base64.push(`data:${type};filename=${name};base64,${f.data}`);
+      base64.push(`data:${type};filename=${sendName({ filename: name, contentType: type })};base64,${f.data}`);
     }
 
     const quote = quoteFor(c, ctx.body?.quoteId ? getMessage(Number(ctx.body.quoteId)) : undefined); // also a private reply to a group message
