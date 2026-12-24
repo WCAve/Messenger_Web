@@ -189,7 +189,7 @@ Back up both appdata folders:
 - Disappearing messages: set the timer from chat or group info, messages and their files are deleted from Messenger Web when it runs out. Switching the timer off needs your phone (the Signal API can't send "off" yet)
 - Emoji in Google's Noto style by default (or Microsoft Fluent 3D, Twemoji or your system's, in Settings → Emoji), built in so nothing loads from elsewhere
 - Emoji picker with your most used emoji first (counted on the server, so every browser shares them), and Slack/WhatsApp-style `:shortcode` suggestions (`:lau` → 😆, `:thumbsup:` → 👍). Names several emoji share, like `:laugh:`, give the one you use most
-- GIF picker (Giphy, needs a free key; see [Settings](#settings)); received GIFs loop silently
+- GIF picker (Giphy, needs a free key; see [Settings](#settings)), with a caption if you like; received GIFs loop silently
 - Stickers: shown in chats, sent from the sticker tab (packs installed on your phone appear automatically), and new packs added by pasting a signal.art link
 - One sticker picker for every chat: Signal packs, your own packs and recent stickers. A **sticker manager** (⋮ menu, or the gear in the picker) puts WhatsApp stickers into your own packs: received ones, ones imported from the backup folder, or your own images. Signal packs go as Signal stickers in Signal chats and as WhatsApp stickers in WhatsApp chats; your own packs go as WhatsApp stickers in WhatsApp chats and as a picture in Signal chats (Signal's API can't upload packs)
 - Settings: your profile (picture, first name, about), theme (System, Light, Dark blue, or Dark green with WhatsApp-like colours), Enter-to-send, notifications and their previews, read receipts and typing indicators, sign out everywhere

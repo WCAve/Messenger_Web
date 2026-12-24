@@ -50,7 +50,7 @@ with sync_playwright() as p:
 
     # 3. WhatsApp profile
     page.click('button[aria-label="Back to settings"]'); page.click('.settings-nav-row:has(strong:text-is("Profile"))')
-    page.wait_for_selector('input[aria-label="WhatsApp name"]')
+    page.wait_for_selector('input[aria-label="WhatsApp name"]:enabled')  # greyed out until WhatsApp's answer is in
     assert page.input_value('input[aria-label="WhatsApp name"]') == 'Wouter'
     page.fill('input[aria-label="WhatsApp about"]', 'Op vakantie 🌴'); page.click('button:has-text("Save WhatsApp profile")')
     until(lambda: any(s.get('status') == 'Op vakantie 🌴' for s in sent('/api/default/profile/status')), 8, 'about not saved')

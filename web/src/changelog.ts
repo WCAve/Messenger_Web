@@ -12,6 +12,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-24-2',
+    date: '24 December 2026',
+    items: ['Picking a GIF now shows it large first, so you can add a caption before it’s sent. Just press Enter to send it without one. Text you had already typed is filled in as the caption.'],
+  },
+  {
     id: '2026-12-24',
     date: '24 December 2026',
     items: ['Photos and videos with a long text: the text now goes on under the picture, instead of stretching the message and leaving an empty area beside it.'],

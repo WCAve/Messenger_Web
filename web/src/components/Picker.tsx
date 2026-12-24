@@ -16,6 +16,8 @@ import { Icon } from './ui';
 export interface PickedGif {
   url: string; // animated GIF to send
   title: string;
+  preview: string; // the small one from the grid, already loaded
+  ratio: number; // width / height
 }
 
 /** A Signal pack sticker, or one of your own (sticker manager / WhatsApp). */
@@ -961,7 +963,7 @@ function GifGrid({ onPick, initial = '' }: { onPick: (g: PickedGif) => void; ini
             const send = g.images.downsized ?? g.images.downsized_medium ?? g.images.original;
             if (!preview || !send?.url) return null;
             return (
-              <button key={g.id} className="gif-cell" onClick={() => onPick({ url: send.url!, title: g.title })} title={g.title || 'GIF'}>
+              <button key={g.id} className="gif-cell" onClick={() => onPick({ url: send.url!, title: g.title, preview: (preview.webp || preview.url)!, ratio: Number(preview.width) / Number(preview.height) || 1 })} title={g.title || 'GIF'}>
                 <img
                   src={preview.webp || preview.url}
                   alt={g.title || 'GIF'}

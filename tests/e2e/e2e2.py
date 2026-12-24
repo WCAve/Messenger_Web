@@ -94,6 +94,7 @@ with sync_playwright() as p:
     page.fill('.picker-search input', 'cats')
     time.sleep(1)
     page.locator('.gif-cell').nth(2).click()
+    page.click('.gif-dialog button[aria-label="Send GIF"]')  # its window, with room for a caption (e2e92)
     page.wait_for_selector('.msg.out .gif-tag', timeout=8000)
     time.sleep(1)
     shot(page, '10-gif-sent')

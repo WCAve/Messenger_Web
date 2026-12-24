@@ -30,7 +30,7 @@ import type { Attachment, Conversation, LinkPreview, MediaItem, Message, Network
 import { NETWORK_LABEL, capsFor, useNetworkReady, useWaFeature } from '../networks';
 import { durationLabel, fileToBase64, formatDay, formatSize, formatTime, hueFor, isJumbomoji, safeHref, sameDay, untilLabel } from '../util';
 import { type PickedGif, type PickedSticker, Picker, type PickerTab } from './Picker';
-import { Dialog, PollDialog, PollView } from './Extras';
+import { Dialog, GifDialog, PollDialog, PollView } from './Extras';
 import { ContactCards, ShareContactDialog } from './ContactCards';
 import { ChatRowMenu } from './Sidebar';
 import { type Command, type CommandContext, findCommand, matchCommands, parseCommand } from '../commands';
@@ -1812,6 +1812,8 @@ function Composer({
   // Slash commands: the list while the name is typed (commands.ts)
   const [cmdSuggest, setCmdSuggest] = useState<{ items: Command[]; index: number } | null>(null);
   const [gifQuery, setGifQuery] = useState<string | undefined>(undefined);
+  const [gif, setGif] = useState<PickedGif | null>(null); // picked: its window with a caption is open
+  const gifDraft = text.trim().startsWith('/') ? '' : text.trim(); // already typed: becomes the caption
   // Recording a voice message: the time so far while it runs (the recording then waits in `files`)
   const [recording, setRecording] = useState<number | null>(null);
   const recorder = useRef<{ rec: MediaRecorder; stream: MediaStream; started: number; cancelled: boolean; timer: number } | null>(null);
@@ -2238,26 +2240,27 @@ function Composer({
     }
   }
 
-  async function sendGif(g: PickedGif) {
-    setPanel(null);
-    setSending(true);
-    setError(null);
-    try {
-      const res = await fetch(g.url, { referrerPolicy: 'no-referrer' });
-      if (!res.ok) throw new Error(`Couldn't download the GIF (${res.status})`);
-      const blob = await res.blob();
-      const data = await fileToBase64(blob);
-      const name = (g.title || 'giphy').replace(/[^\w -]+/g, '').trim().slice(0, 40).replace(/\s+/g, '-') || 'giphy';
-      const msg = await api.send(id, { text: '', quoteId: replyTo?.id, attachments: [{ name: `${name}.gif`, type: 'image/gif', data }] });
-      upsertMessages(id, [msg]);
-      refreshUsageSoon();
-      clearReply();
-    } catch (e) {
-      setError((e as Error).message === 'Failed to fetch' ? "Couldn't download the GIF from Giphy." : (e as Error).message);
-    } finally {
-      setSending(false);
-      area.current?.focus();
+  /** From the GIF window (GifDialog), which shows what went wrong and keeps the caption. */
+  async function sendGif(g: PickedGif, typed: string) {
+    const res = await fetch(g.url, { referrerPolicy: 'no-referrer' }).catch(() => null);
+    if (!res) throw new Error("Couldn't download the GIF from Giphy.");
+    if (!res.ok) throw new Error(`Couldn't download the GIF (${res.status})`);
+    const data = await fileToBase64(await res.blob());
+    const name = (g.title || 'giphy').replace(/[^\w -]+/g, '').trim().slice(0, 40).replace(/\s+/g, '-') || 'giphy';
+    const caption = composerToRich(replaceShortcodes(typed.trim()), mentions.current);
+    const msg = await api.send(id, { ...caption, quoteId: replyTo?.id, attachments: [{ name: `${name}.gif`, type: 'image/gif', data }] });
+    if (getState().hasNewer[id]) await loadLatest(id).catch(() => {}); // back to the bottom to see it
+    upsertMessages(id, [msg]);
+    refreshUsageSoon();
+    if (gifDraft && caption.text) {
+      // What was in the message box went along as the caption
+      mentions.current = [];
+      setText('');
     }
+    setGif(null);
+    setPanel(null);
+    clearReply();
+    area.current?.focus();
   }
 
   async function sendWaSticker(s: { id?: string; file?: File }) {
@@ -2427,11 +2430,12 @@ function Composer({
           onStickerImage={conversation.network === 'whatsapp' ? (f) => void sendWaSticker({ file: f }) : undefined}
           title={reactTo ? 'React' : undefined}
           onEmoji={(e) => (reactTo ? void react(e) : insertAtCaret(e))}
-          onGif={sendGif}
+          onGif={setGif}
           onSticker={sendSticker}
-          onClose={closePanel}
+          onClose={() => !gif && closePanel()} // Esc in the GIF window: back to the GIFs
         />
       )}
+      {gif && <GifDialog gif={gif} initial={gifDraft} onSend={(caption) => sendGif(gif, caption)} onClose={() => setGif(null)} />}
       {editing && (
         <div className="reply-preview editing" style={{ ['--hue' as string]: 'var(--self-hue)' }}>
           <Icon name="pencil" size={18} />

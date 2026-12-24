@@ -37,7 +37,7 @@ with a comment saying what it does; this is the map.
 | `Export.tsx` | The Export window: pick chats, formats, photos, period; progress; saves the ZIP |
 | `VoicePlayer.tsx` | Player for voice messages and audio: picture, play, waveform from the sound, speed |
 | `Settings.tsx` | Settings main list and pages |
-| `Extras.tsx` | Polls, forwarding |
+| `Extras.tsx` | Polls, the GIF window (caption), forwarding |
 | `Setup.tsx`, `Login.tsx` | Link screen (QR code), sign-in |
 | `ui.tsx` | Icons, avatars (lazy), ticks, menus |
 

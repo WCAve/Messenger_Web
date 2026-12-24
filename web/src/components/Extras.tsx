@@ -1,8 +1,10 @@
-/** Polls (showing, voting, creating) and forwarding messages. */
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+/** Polls (showing, voting, creating), a caption with a GIF, and forwarding messages. */
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
+import { getPrefs } from '../prefs';
 import { setState, upsertMessages, useStore } from '../store';
 import type { Message } from '../types';
+import type { PickedGif } from './Picker';
 import { Avatar, Icon } from './ui';
 import { Emojified } from '../emoji/render';
 
@@ -24,6 +26,80 @@ export function Dialog({ title, onClose, children, label }: { title: string; onC
         {children}
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/** After picking a GIF: a look at it, with room for a caption. `onSend` throws when it didn't work (the caption stays). */
+export function GifDialog({ gif, initial, onSend, onClose }: { gif: PickedGif; initial: string; onSend: (caption: string) => Promise<void>; onClose: () => void }) {
+  const [caption, setCaption] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    // Not on a touch screen: the keyboard would cover the GIF before you've seen it
+    if (window.matchMedia('(pointer: coarse)').matches) return;
+    box.current?.focus();
+    box.current?.setSelectionRange(initial.length, initial.length);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight + 2, 120) + 'px'; // + its border
+  }, [caption]);
+
+  async function submit() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onSend(caption);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+      box.current?.focus();
+    }
+  }
+
+  return (
+    <Dialog title="Send GIF" onClose={() => !busy && onClose()}>
+      <div className="dialog-body gif-dialog">
+        <img
+          className="gif-dialog-img"
+          src={gif.url}
+          alt={gif.title || 'GIF'}
+          referrerPolicy="no-referrer"
+          style={{ aspectRatio: String(gif.ratio), width: `min(100%, calc(min(320px, 45vh) * ${gif.ratio}))`, backgroundImage: `url("${gif.preview}")` }}
+        />
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="gif-dialog-row">
+          <textarea
+            ref={box}
+            rows={1}
+            value={caption}
+            readOnly={busy}
+            spellCheck
+            placeholder="Add a caption (optional)"
+            aria-label="Caption"
+            onChange={(e) => setCaption(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || !(getPrefs().enterToSend || e.ctrlKey || e.metaKey)) return;
+              e.preventDefault();
+              void submit();
+            }}
+          />
+          <button className="send-btn" onClick={() => void submit()} disabled={busy} aria-label="Send GIF" title="Send GIF">
+            {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="send" />}
+          </button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 
