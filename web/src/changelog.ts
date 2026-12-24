@@ -12,6 +12,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-24',
+    date: '24 December 2026',
+    items: ['Photos and videos with a long text: the text now goes on under the picture, instead of stretching the message and leaving an empty area beside it.'],
+  },
+  {
     id: '2026-12-23',
     date: '23 December 2026',
     items: [

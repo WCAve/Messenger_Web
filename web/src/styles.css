@@ -833,7 +833,13 @@ p {
 .msg.out .bubble.jumbo .meta {
   color: var(--ink-3);
 }
+/* As wide as its photo or video; the text, quote and names wrap instead of stretching it. */
+.bubble.has-media {
+  width: min-content;
+  min-width: min(240px, 60vw);
+}
 .bubble.media-only {
+  min-width: 64px;
   padding: 3px;
 }
 .bubble.media-only .meta {

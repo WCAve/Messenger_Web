@@ -847,6 +847,8 @@ const MessageItem = memo(function MessageItem({
   const shown = m.attachments.filter((a) => !a.motion);
   const visual = waSticker ? [] : shown.filter((a) => a.contentType.startsWith('image/') || isLoopingMedia(a));
   const others = waSticker ? [] : shown.filter((a) => !visual.includes(a));
+  // A photo or video sets the bubble's width: a long text wraps under it (styles.css, .has-media)
+  const hasMedia = visual.length > 0 || others.some((a) => a.contentType.startsWith('video/') && !a.pending && !a.missing);
   const jumbo = !m.deleted && !m.attachments.length && !m.quote && isJumbomoji(m.body);
   const sticker = !m.deleted && m.kind === 'sticker' ? m.sticker : null;
   const canAct = !m.deleted && m.status !== 'pending' && m.status !== 'failed';
@@ -905,7 +907,7 @@ const MessageItem = memo(function MessageItem({
         </span>
       )}
       <div
-        className={`bubble${jumbo ? ' jumbo' : ''}${sticker || waSticker ? ' sticker' : ''}${m.deleted ? ' deleted' : ''}${visual.length && !m.body && !m.quote ? ' media-only' : ''}`}
+        className={`bubble${jumbo ? ' jumbo' : ''}${sticker || waSticker ? ' sticker' : ''}${m.deleted ? ' deleted' : ''}${visual.length && !m.body && !m.quote ? ' media-only' : ''}${hasMedia ? ' has-media' : ''}`}
         onClick={(e) => {
           if ((e.target as HTMLElement).closest('a,button,video,audio,img')) return;
           onSelect();
