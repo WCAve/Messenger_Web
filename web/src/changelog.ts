@@ -12,6 +12,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-24-3',
+    date: '24 December 2026',
+    items: ['Fixed (WhatsApp): GIFs you send now arrive as a moving GIF, with the caption under it, instead of a file to download.'],
+  },
+  {
     id: '2026-12-24-2',
     date: '24 December 2026',
     items: ['Picking a GIF now shows it large first, so you can add a caption before it’s sent. Just press Enter to send it without one. Text you had already typed is filled in as the caption.'],

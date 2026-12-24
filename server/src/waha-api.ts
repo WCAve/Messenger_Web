@@ -130,7 +130,7 @@ export const waha = {
 
   sendText: (chatId: string, text: string, opts: { reply_to?: string; mentions?: string[]; linkPreview?: boolean }) =>
     call<Json>('POST', '/api/sendText', { session: S(), chatId, text, ...opts }),
-  sendMedia: (kind: 'sendImage' | 'sendVideo' | 'sendFile' | 'sendVoice', chatId: string, file: WaFile, opts: { caption?: string; reply_to?: string; mentions?: string[] }) =>
+  sendMedia: (kind: 'sendImage' | 'sendVideo' | 'sendFile' | 'sendVoice', chatId: string, file: WaFile, opts: { caption?: string; reply_to?: string; mentions?: string[]; convert?: boolean }) =>
     call<Json>('POST', `/api/${kind}`, { session: S(), chatId, file, ...(kind === 'sendVoice' ? { convert: true } : {}), ...opts }, 180_000),
   linkPreview: (chatId: string, text: string, preview: { url: string; title: string; description?: string; image?: { mimetype: string; data: string } }, reply_to?: string) =>
     call<Json>('POST', '/api/send/link-custom-preview', { session: S(), chatId, text, preview, reply_to }),

@@ -2302,6 +2302,15 @@ export function requireWa() {
   }
 }
 
+/** A GIF that moves: it has more than one picture (each comes with a "graphic control" block). */
+function isAnimatedGif(file: WaFile): boolean {
+  if (file.mimetype !== 'image/gif') return false;
+  const buf = Buffer.from(file.data, 'base64');
+  const block = Buffer.from([0x21, 0xf9, 0x04]);
+  const first = buf.indexOf(block);
+  return first >= 0 && buf.indexOf(block, first + 3) >= 0;
+}
+
 function parseDataUrl(s: string): WaFile | null {
   const m = /^data:([^;,]+)(?:;filename=([^;,]*))?;base64,([\s\S]*)$/.exec(s);
   return m ? { mimetype: m[1], filename: m[2] || undefined, data: m[3] } : null;
@@ -2434,6 +2443,16 @@ export async function deliverWa(
           if (caption) await waha.sendText(chatId, caption, { mentions: opts.mentions, linkPreview: true });
         } catch (e) {
           log.warn(`whatsapp: couldn't send audio as a voice message (${(e as Error).message}); sending it as a file`);
+          res = await waha.sendMedia('sendFile', chatId, file, opts);
+        }
+      } else if (isAnimatedGif(file)) {
+        // WhatsApp's GIFs are silent videos; a .gif file arrives as a document to download. WAHA turns it
+        // into a video, and GOWS marks it to play as a GIF because the file we give is an image/gif.
+        try {
+          res = await waha.sendMedia('sendVideo', chatId, file, { ...opts, convert: true });
+        } catch (e) {
+          if (/abort|timeout|timed out/i.test((e as Error).message)) throw e; // may have gone out: not twice
+          log.warn(`whatsapp: couldn't send a GIF as a moving picture (${(e as Error).message.slice(0, 200)}); sending it as a file`);
           res = await waha.sendMedia('sendFile', chatId, file, opts);
         }
       } else res = await waha.sendMedia(kind, chatId, file, opts);

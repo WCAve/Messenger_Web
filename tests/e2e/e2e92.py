@@ -1,6 +1,8 @@
 """Picking a GIF opens a window with room for a caption; nothing is sent before that. With and without a
 caption, on Signal and WhatsApp; what was already typed becomes the caption; Esc goes back to the GIFs;
-when sending fails the caption stays; fits on a phone."""
+when sending fails the caption stays; fits on a phone. WhatsApp gets a moving GIF as a video that plays as a
+GIF, not as a file; a still one, or one WAHA can't convert, goes as a file."""
+# server-env: MOCK_WA_ENGINE=GOWS
 import os, sys, time, json, urllib.request
 from playwright.sync_api import sync_playwright
 S = sys.argv[1]; errors = []
@@ -14,7 +16,8 @@ def fake_giphy(route):
     route.fulfill(status=200, content_type='image/gif', body=GIF, headers=CORS)
 sent = lambda port: json.loads(urllib.request.urlopen(f'http://127.0.0.1:{port}/mock/sent').read())
 sig = lambda: [s for s in sent(8080) if s.get('base64_attachments')]
-wa = lambda: [s for s in sent(8090) if s['path'] == '/api/sendFile']
+wa = lambda: [s for s in sent(8090) if s['path'] in ('/api/sendFile', '/api/sendVideo')]
+def wa_config(c): urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8090/mock/config', json.dumps(c).encode(), {'content-type': 'application/json'})).read()
 def until(fn, what, secs=10):
     end = time.time() + secs
     while time.time() < end:
@@ -62,6 +65,16 @@ with sync_playwright() as p:
     page.wait_for_selector('.gif-dialog .form-error:has-text("download the GIF")'); assert page.input_value(BOX) == 'voor Jan' and len(wa()) == n
     page.context.unroute('**/big.gif'); page.click('.gif-dialog button[aria-label="Send GIF"]')
     until(lambda: len(wa()) == n + 1 and closed(page), 'sent to WhatsApp'); s = wa()[-1]; print('WhatsApp:', s.get('caption')); assert s['caption'] == 'voor Jan'
+    assert s['path'] == '/api/sendVideo' and s['file']['mimetype'] == 'image/gif' and s['convert'] is True, (s['path'], s.get('convert'))
+    time.sleep(2.5)  # its echo and ticks
+    mine = page.locator('.msg.out:has(.body:has-text("voor Jan"))'); assert mine.count() == 1 and mine.locator('.gif-tag').count() == 1, 'should be there once, as a GIF'
+    # WAHA can't convert it: as a file, like before
+    wa_config({'gifFails': True}); n = len(wa()); pick(page); page.fill(BOX, 'toch als bestand'); page.keyboard.press('Enter')
+    until(lambda: any(x['path'] == '/api/sendFile' and x.get('caption') == 'toch als bestand' for x in wa()), 'as a file after all'); wa_config({'gifFails': False})
+    # a GIF that doesn't move: as a file
+    still = bytes.fromhex('47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b')
+    page.set_input_files('input.attach-photos', {'name': 'still.gif', 'mimeType': 'image/gif', 'buffer': still}); n = len(wa()); page.click(MSG); page.keyboard.press('Enter')
+    until(lambda: len(wa()) == n + 1, 'still GIF'); assert wa()[-1]['path'] == '/api/sendFile'
     print('whatsapp ok')
 
     phone = start(viewport={'width': 390, 'height': 700}, has_touch=True, is_mobile=True, color_scheme='dark')

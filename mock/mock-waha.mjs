@@ -685,7 +685,10 @@ const server = http.createServer(async (req, res) => {
       if (['/api/sendText', '/api/sendImage', '/api/sendFile', '/api/sendVideo', '/api/sendVoice', '/api/send/link-custom-preview', '/api/sendPoll', '/api/sendSticker', '/api/sendContactVcard'].includes(p)) {
         if (String(b.text ?? b.caption ?? '').includes('fail')) return json(res, 500, { message: 'Mock failure' });
         const text = b.text ?? b.caption ?? '';
-        const out = msg({ chat: chatId, fromMe: true, body: p === '/api/sendPoll' ? b.poll.name : text, media: b.file?.mimetype, ack: 1 });
+        // Like WAHA: a GIF through sendVideo is converted to a video, which plays as a GIF on GOWS only
+        const gif = p === '/api/sendVideo' && b.file?.mimetype === 'image/gif';
+        if (gif && (!b.convert || mockConfig.gifFails)) return json(res, 500, { statusCode: 500, message: 'Mock: cannot send this video' });
+        const out = msg({ chat: chatId, fromMe: true, body: p === '/api/sendPoll' ? b.poll.name : text, media: gif ? 'video/mp4' : b.file?.mimetype, data: gif && GOWS ? { isGif: true } : undefined, ack: 1 });
         afterSend(chatId, out, text);
         return json(res, 201, GOWS ? toGows(out) : out);
       }
