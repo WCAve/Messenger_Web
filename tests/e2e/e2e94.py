@@ -46,7 +46,9 @@ with sync_playwright() as p:
     tool('Hide'); drag(0.55, 0.3, 0.95, 0.7)                # blocks over the stripes
     tool('Text'); page.mouse.click(*at(0.25, 0.3))
     page.wait_for_selector('.photo-text textarea:focus'); page.keyboard.type('one does not')
-    assert page.locator('.photo-fonts button.on').first.inner_text() == 'Impact'
+    on = lambda: page.locator('.photo-fonts button.on').all_inner_texts(); color = lambda: page.get_attribute('.photo-colors button.on', 'aria-label')
+    assert on() == ['Plain'] and color() == 'Color #e53935', (on(), color())  # plain unless you choose another
+    page.click('.photo-fonts button:has-text("Impact")'); assert on() == ['Impact', 'Outline'] and color() == 'Color #ffffff', (on(), color())
     tool('Box'); drag(0.02, 0.02, 0.1, 0.1); page.keyboard.press('Control+z')  # undone
     tool('Text'); page.mouse.click(*at(0.25, 0.3)); page.wait_for_selector('.photo-text textarea')
     page.screenshot(path=S + '/e2e94.png')

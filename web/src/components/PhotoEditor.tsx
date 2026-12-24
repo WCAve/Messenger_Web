@@ -40,8 +40,10 @@ export function PhotoEditor({ source, initial, onDone, onClose }: { source: File
   const [live, setLive] = useState<Markup | null>(null); // while dragging: not a step yet
   const [tool, setTool] = useState<Tool>('pen');
   const [drawColor, setDrawColor] = useState('#e53935');
-  const [textColor, setTextColor] = useState('#ffffff'); // white with a black edge, like a meme
-  const color = tool === 'text' ? textColor : drawColor;
+  const [lastFont, setLastFont] = useState<TextShape['font']>('plain');
+  const [textColor, setTextColor] = useState<string | null>(null); // null: not chosen, so it goes with the font
+  const textColorFor = (f: TextShape['font']) => textColor ?? (f === 'impact' ? '#ffffff' : '#e53935'); // Impact: white with a black edge, like a meme
+  const color = tool === 'text' ? textColorFor(lastFont) : drawColor;
   const [sizes, setSizes] = useState<Record<Tool, number>>({ crop: 0, pen: 20, marker: 25, arrow: 25, box: 20, circle: 20, hide: 30, text: 40 });
   const [selected, setSelected] = useState<number | null>(null); // a text
   const stage = useRef<HTMLDivElement>(null);
@@ -280,7 +282,6 @@ export function PhotoEditor({ source, initial, onDone, onClose }: { source: File
     if (d.isText && !d.last) textBox.current?.focus();
   }
 
-  const [lastFont, setLastFont] = useState<TextShape['font']>('impact');
   const size = text ? text.size : sizes[tool];
   const activeColor = text ? text.color : color;
   const setSize = (v: number) => (setSizes((s) => ({ ...s, [tool]: v })), text && patchText({ size: v }, 'size'));
@@ -366,7 +367,7 @@ export function PhotoEditor({ source, initial, onDone, onClose }: { source: File
                       key={f.id}
                       className={(text ? text.font : lastFont) === f.id ? 'on' : undefined}
                       style={{ fontFamily: f.css, fontWeight: f.weight }}
-                      onClick={() => (setLastFont(f.id), patchText({ font: f.id, outline: f.id === 'impact' }, 'font'))}
+                      onClick={() => (setLastFont(f.id), patchText({ font: f.id, outline: f.id === 'impact', ...(textColor ? {} : { color: textColorFor(f.id) }) }, 'font'))}
                       aria-pressed={(text ? text.font : lastFont) === f.id}
                     >
                       {f.label}

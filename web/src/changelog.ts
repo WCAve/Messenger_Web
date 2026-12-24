@@ -12,6 +12,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-24-5',
+    date: '24 December 2026',
+    items: ['Photo editor: text now starts in a plain font. Impact is still there to choose.'],
+  },
+  {
     id: '2026-12-24-4',
     date: '24 December 2026',
     items: [
