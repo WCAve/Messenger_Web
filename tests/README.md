@@ -3,7 +3,7 @@
 Browser tests (Playwright, Python) that drive the real app against two fakes:
 
 - `mock/mock-signal-api.mjs`: a fake signal-cli-rest-api (port 8080)
-- `mock/mock-waha.mjs`: a fake WAHA, shaped like its **WEBJS** engine (port 8090, key `test-waha-key`)
+- `mock/mock-waha.mjs`: a fake WAHA, shaped like its **GOWS** engine, or WEBJS (port 8090, key `test-waha-key`)
 
 Nothing talks to real Signal or WhatsApp.
 
@@ -25,6 +25,12 @@ path or log name: use `E2E_DATA` (the app's data folder), `E2E_SERVER_LOG`, `E2E
 `E2E_MOCK_LOG` from the environment. Slow suites start first (`SLOW` in run.sh). Waits that take a
 minute in real life are seconds in the tests (`WAHA_EVENT_SAVE_MS`, `EVENTS_PING_MS` … set in run.sh).
 A suite that needs its own server settings says so in a line `# server-env: SEND_LIMIT_MB=3 …` (e2e59).
+
+**Two engines:** WAHA's GOWS engine is the default. A few things only exist on WEBJS (mutes, pins, archiving and
+"unread" copied from the phone, blocking, about texts). Those steps are under `if WEBJS:` in suites with a line
+`# also-webjs`, and a full run does these suites a second time as WEBJS (`e2e11-webjs`). One by hand:
+`tests/e2e/run.sh e2e11-webjs`; everything as WEBJS: `MOCK_WA_ENGINE=WEBJS tests/e2e/run.sh`. A suite that only
+makes sense on one engine says so in its `# server-env:` line (`MOCK_WA_ENGINE=GOWS`, e2e72).
 
 Logs and screenshots go to `.test-out/` (`<suite>.log`, and `server-<n>.log`, `waha-<n>.log`,
 `mock-<n>.log` per runner). Each suite prints one line:

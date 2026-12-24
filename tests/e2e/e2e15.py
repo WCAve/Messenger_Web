@@ -1,7 +1,9 @@
 """Mark as unread (both ways with the phone), "recording audio…", about texts, group descriptions, call lines (WhatsApp and Signal)."""
-import sys, time, json, urllib.request
+# also-webjs: some steps only exist there (what WhatsApp Web copies from the phone)
+import os, sys, time, json, urllib.request
 from playwright.sync_api import sync_playwright
 S = sys.argv[1]; errors = []
+WEBJS = os.environ.get('MOCK_WA_ENGINE') == 'WEBJS'  # else GOWS, the default (run.sh)
 def req(base, path, data=None):
     r = urllib.request.Request(base + path, data=json.dumps(data).encode() if data is not None else None, headers={'content-type': 'application/json'}, method='POST' if data is not None else 'GET')
     return json.loads(urllib.request.urlopen(r).read() or b'null')
@@ -24,14 +26,15 @@ with sync_playwright() as p:
     page.goto('http://localhost:3000/'); page.fill('input[type=password]', 'testpassword'); page.click('button:has-text("Sign in")')
     page.wait_for_selector(row('Familie'), timeout=20000)
 
-    # 1. "marked as unread" on the phone is copied (Privé Pieter's chat has unreadCount -1)
-    until(lambda: page.locator(row('Privé Pieter') + ' .badge-dot').count() == 1, 20, 'phone mark-unread not copied')
-    print('mark-unread from phone ok')
-    page.click(row('Privé Pieter')); time.sleep(1.2)
-    assert page.locator(row('Privé Pieter') + ' .badge-dot').count() == 0, 'still marked after opening'
-    seen = [s for s in wa('/mock/sent') if s['path'] == '/api/sendSeen' and s.get('chatId') == LID]
-    assert seen, 'no sendSeen to clear the mark on the phone'
-    print('opening clears it (and on the phone) ok')
+    if WEBJS:
+        # 1. "marked as unread" on the phone is copied (Privé Pieter's chat has unreadCount -1)
+        until(lambda: page.locator(row('Privé Pieter') + ' .badge-dot').count() == 1, 20, 'phone mark-unread not copied')
+        print('mark-unread from phone ok')
+        page.click(row('Privé Pieter')); time.sleep(1.2)
+        assert page.locator(row('Privé Pieter') + ' .badge-dot').count() == 0, 'still marked after opening'
+        seen = [s for s in wa('/mock/sent') if s['path'] == '/api/sendSeen' and s.get('chatId') == LID]
+        assert seen, 'no sendSeen to clear the mark on the phone'
+        print('opening clears it (and on the phone) ok')
 
     # 2. mark a chat as unread here: the open chat closes, the dot shows, WhatsApp is told
     page.click(row('Jan Bakker')); page.wait_for_selector('.msg:has-text("Kijk eens")')
@@ -44,11 +47,12 @@ with sync_playwright() as p:
     menu(page, 'Jan Bakker', 'Mark as read')
     until(lambda: page.locator(row('Jan Bakker') + ' .badge-dot').count() == 0, 5, 'mark as read did not clear')
     print('mark as unread / read ok')
-    # phone marks a chat unread / reads it: WEBJS's unread_count engine event, copied straight away
-    ue = lambda n: wa('/mock/event', {'event': 'engine.event', 'payload': {'event': 'unread_count', 'data': {'id': {'_serialized': JAN}, 'unreadCount': n}}})
-    ue(-1); until(lambda: page.locator(row('Jan Bakker') + ' .badge-dot').count() == 1, 4, 'unread_count -1 not applied')
-    ue(0); until(lambda: page.locator(row('Jan Bakker') + ' .badge-dot').count() == 0, 4, 'unread_count 0 not applied')
-    print('instant phone sync ok')
+    if WEBJS:
+        # phone marks a chat unread / reads it: WEBJS's unread_count engine event, copied straight away
+        ue = lambda n: wa('/mock/event', {'event': 'engine.event', 'payload': {'event': 'unread_count', 'data': {'id': {'_serialized': JAN}, 'unreadCount': n}}})
+        ue(-1); until(lambda: page.locator(row('Jan Bakker') + ' .badge-dot').count() == 1, 4, 'unread_count -1 not applied')
+        ue(0); until(lambda: page.locator(row('Jan Bakker') + ' .badge-dot').count() == 0, 4, 'unread_count 0 not applied')
+        print('instant phone sync ok')
 
     # 3. recording audio…
     page.click(row('Jan Bakker')); page.wait_for_selector('.msg:has-text("Kijk eens")')
@@ -61,10 +65,11 @@ with sync_playwright() as p:
     wa('/mock/event', {'event': 'presence.update', 'payload': {'id': JAN, 'presences': [{'participant': JAN, 'lastKnownPresence': 'paused'}]}})
     print('recording audio ok')
 
-    # 4. about text in contact info
-    page.click('.chat-head-main'); page.wait_for_selector('aside.panel:has-text("Aan het fietsen")', timeout=8000)
-    print('about ok')
-    page.click('.chat-head-main'); time.sleep(0.3)
+    if WEBJS:
+        # 4. about text in contact info
+        page.click('.chat-head-main'); page.wait_for_selector('aside.panel:has-text("Aan het fietsen")', timeout=8000)
+        print('about ok')
+        page.click('.chat-head-main'); time.sleep(0.3)
 
     # 5. group description
     page.click(row('Familie')); page.wait_for_selector('.msg:has-text("jij toch")')
@@ -77,7 +82,8 @@ with sync_playwright() as p:
     page.wait_for_selector(row('Sanne'), timeout=8000)
     assert 'Incoming voice call' in page.inner_text(row('Sanne')), page.inner_text(row('Sanne'))
     page.click(row('Sanne')); page.wait_for_selector('.system-line:has-text("Incoming voice call")')
-    wa('/mock/incoming', {'from': 'sanne', 'text': '', 'extra': {'data': {'type': 'call_log', 'callOutcome': 'Missed', 'isVideoCall': False}}})
+    if WEBJS: wa('/mock/incoming', {'from': 'sanne', 'text': '', 'extra': {'data': {'type': 'call_log', 'callOutcome': 'Missed', 'isVideoCall': False}}})
+    else: wa('/mock/event', {'event': 'call.rejected', 'payload': {'id': 'CALL1', 'from': SANNE, 'timestamp': int(time.time()), 'isVideo': False, '_data': {'CallID': 'CALL1', 'Reason': 'timeout'}}})
     page.wait_for_selector('.system-line:has-text("Missed voice call")', timeout=5000)
     assert page.locator('.system-line:has-text("voice call")').count() == 1, 'call line duplicated'
     # a repeat of the same call event changes nothing

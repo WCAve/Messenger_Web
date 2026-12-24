@@ -1,8 +1,10 @@
 """WhatsApp presence (online/last seen), "show me as online", profile, contacts, stickers, archive sync."""
+# also-webjs: some steps only exist there (what WhatsApp Web copies from the phone)
 import sys, time, json, re, urllib.request, os
 MW = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 from playwright.sync_api import sync_playwright
 S = sys.argv[1]; errors = []
+WEBJS = os.environ.get('MOCK_WA_ENGINE') == 'WEBJS'  # else GOWS, the default (run.sh)
 def wa(path, data=None):
     r = urllib.request.Request('http://127.0.0.1:8090' + path, data=json.dumps(data).encode() if data is not None else None, headers={'content-type': 'application/json'}, method='POST' if data is not None else 'GET')
     return json.loads(urllib.request.urlopen(r).read() or b'null')
@@ -81,9 +83,12 @@ with sync_playwright() as p:
 
     # 6. archive both ways
     page.hover(row('Jan Bakker')); page.click(row('Jan Bakker') + ' .row-menu-btn'); page.click('.row-menu button:has-text("Archive chat")')
-    until(lambda: sent('/api/default/chats/31655500001%40c.us/archive'), 5, 'archive not sent')
-    wa('/mock/event', {'event': 'chat.archive', 'payload': {'id': LID, 'archived': True}})
-    until(lambda: page.locator(row('Privé Pieter')).count() == 0, 5, 'phone archive not applied')
+    until(lambda: page.locator(row('Jan Bakker')).count() == 0, 5, 'not archived here')
+    if WEBJS:
+        until(lambda: sent('/api/default/chats/31655500001%40c.us/archive'), 5, 'archive not sent')
+        wa('/mock/event', {'event': 'chat.archive', 'payload': {'id': LID, 'archived': True}})
+        until(lambda: page.locator(row('Privé Pieter')).count() == 0, 5, 'phone archive not applied')
+    else: assert not sent('/api/default/chats/31655500001%40c.us/archive'), 'GOWS can only archive here'
     wa('/mock/incoming', {'from': 'jan', 'text': 'nog een bericht'}); time.sleep(1.5)
     assert page.locator(row('Jan Bakker')).count() == 0, 'new message unarchived a WhatsApp chat'
     print('archive ok')

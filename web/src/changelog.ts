@@ -12,6 +12,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-24-6',
+    date: '24 December 2026',
+    items: ['Fixed (WhatsApp): in a chat you had already read, an old message that WhatsApp delivered a second time could show up as unread.'],
+  },
+  {
     id: '2026-12-24-5',
     date: '24 December 2026',
     items: ['Photo editor: text now starts in a plain font. Impact is still there to choose.'],

@@ -1442,6 +1442,9 @@ export function buildRouter(log: (level: 'info' | 'warn' | 'error', msg: string)
   // The chat was opened in a browser.
   r.post('/api/conversations/:id/open', (ctx) => {
     const c = conv(ctx);
+    // Nothing unread and you're looking at it: read up to now, so an old message WhatsApp hands over again
+    // stays read. (With something unread, the page says so itself: /read. GOWS never reports "0 unread".)
+    if (isWa(c) && !unreadMessages(c.id).length) noteWaRead(c.id);
     if (isWa(c) && getWaState().status === 'connected') {
       void subscribePresenceWa(c);
       void refreshPresenceWa(c).catch(() => {});

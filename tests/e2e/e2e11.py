@@ -1,4 +1,5 @@
 """WhatsApp basics: chat list, history, send, reactions, edit/delete, attachments, groups, new chat, forward, links, menus, unlinking."""
+# also-webjs: some steps only exist there (what WhatsApp Web copies from the phone)
 import os, sys, time, json, urllib.request
 from playwright.sync_api import sync_playwright
 
@@ -7,6 +8,7 @@ def to_chats(pg):
     if pg.locator('button[aria-label="Back to settings"]').count(): pg.click('button[aria-label="Back to settings"]')
     pg.click('button[aria-label="Back to chats"]')
 S = sys.argv[1]; errors = []
+WEBJS = os.environ.get('MOCK_WA_ENGINE') == 'WEBJS'  # else GOWS, the default (run.sh)
 FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')  # test files kept in the repo
 def req(base, path, data=None):
     r = urllib.request.Request(base + path, data=json.dumps(data).encode() if data is not None else None, headers={'content-type': 'application/json'}, method='POST' if data is not None else 'GET')
@@ -37,7 +39,10 @@ with sync_playwright() as p:
     # a group first seen through a new message gets its name right away
     wa('/mock/incoming', {'from': 'jan', 'group': 'buren', 'text': 'Feestje bij nummer 12!'})
     page.wait_for_selector(row('Buren'), timeout=8000)
-    assert page.inner_text(row('Jan Bakker') + ' .badge') == '2'
+    # GOWS doesn't say how many were unread before linking: only new messages count there
+    if not WEBJS: wa('/mock/incoming', {'from': 'jan', 'text': 'Net binnen'})
+    n = '2' if WEBJS else '1'
+    wait(lambda: page.locator(row('Jan Bakker') + ' .badge').all_inner_texts() == [n], msg='unread count')
     assert page.locator(row('WhatsApp group')).count() == 0, 'a group without a name'
     shot(page, '01-list')
     print('chat list ok')

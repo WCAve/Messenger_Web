@@ -2,9 +2,11 @@
 header (several pins: click goes to the message and moves on to the next); unpin from the bar; pins made
 by others come in (Signal pinMessage, WhatsApp "pinned a message" notices); one-to-one Signal chats have
 the Pin button greyed out."""
-import sys, time, json, urllib.request
+# also-webjs: some steps only exist there (what WhatsApp Web copies from the phone)
+import os, sys, time, json, urllib.request
 from playwright.sync_api import sync_playwright
 S = sys.argv[1]; errors = []
+WEBJS = os.environ.get('MOCK_WA_ENGINE') == 'WEBJS'  # else GOWS, the default (run.sh)
 def get(port, path): return json.loads(urllib.request.urlopen(f'http://127.0.0.1:{port}{path}').read() or b'null')
 def post(port, path, data):
     r = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=json.dumps(data).encode(), headers={'Content-Type': 'application/json'}, method='POST')
@@ -59,21 +61,22 @@ with sync_playwright() as p:
     btn.click(force=True); time.sleep(0.3); assert not page.locator('.pin-menu').count(), 'menu opened in a Signal direct chat'
     assert not page.locator('.pinned-bar').count()
 
-    # WhatsApp
-    page.click('.chat-row:has-text("Jan Bakker")'); page.wait_for_selector('.msg')
-    m = page.locator('.msg.in').last; m.hover(); m.locator('button[aria-label="Pin"]').click()
-    page.click('.pin-menu button:has-text("24 hours")')
-    wa = until(lambda: [x for x in get(8090, '/mock/sent') if x['path'].endswith('/pin')], 'WhatsApp pin sent')
-    print('WhatsApp got:', wa[0]); assert wa[0]['duration'] == 86400
-    page.wait_for_selector('.pinned-bar'); time.sleep(1.5)  # the notice WhatsApp sends back adds no second line
-    assert page.locator('.system-line:has-text("You pinned a message")').count() == 1
-    # Jan unpins it on his phone
-    import urllib.parse
-    target = urllib.parse.unquote(wa[0]['path'].split('/messages/')[1].rsplit('/', 1)[0])
-    post(8090, '/mock/incoming', {'from': 'jan', 'text': '', 'extra': {'data': {'type': 'pinned_message', 'pinMessageType': 2, 'pinParentKey': {'_serialized': target}}}})
-    page.wait_for_selector('.pinned-bar', state='detached')
-    page.wait_for_selector('.system-line:has-text("unpinned a message")')
-    page.screenshot(path=S + '/e2e71-wa.png')
+    if WEBJS:  # GOWS can’t pin from here (e2e72)
+        # WhatsApp
+        page.click('.chat-row:has-text("Jan Bakker")'); page.wait_for_selector('.msg')
+        m = page.locator('.msg.in').last; m.hover(); m.locator('button[aria-label="Pin"]').click()
+        page.click('.pin-menu button:has-text("24 hours")')
+        wa = until(lambda: [x for x in get(8090, '/mock/sent') if x['path'].endswith('/pin')], 'WhatsApp pin sent')
+        print('WhatsApp got:', wa[0]); assert wa[0]['duration'] == 86400
+        page.wait_for_selector('.pinned-bar'); time.sleep(1.5)  # the notice WhatsApp sends back adds no second line
+        assert page.locator('.system-line:has-text("You pinned a message")').count() == 1
+        # Jan unpins it on his phone
+        import urllib.parse
+        target = urllib.parse.unquote(wa[0]['path'].split('/messages/')[1].rsplit('/', 1)[0])
+        post(8090, '/mock/incoming', {'from': 'jan', 'text': '', 'extra': {'data': {'type': 'pinned_message', 'pinMessageType': 2, 'pinParentKey': {'_serialized': target}}}})
+        page.wait_for_selector('.pinned-bar', state='detached')
+        page.wait_for_selector('.system-line:has-text("unpinned a message")')
+        page.screenshot(path=S + '/e2e71-wa.png')
     assert not errors, errors
     b.close()
 print('e2e71 ok')

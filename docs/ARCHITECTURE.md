@@ -87,8 +87,8 @@ Small settings, caches and one-off flags. `<x>` is a variable part.
 
 ## WAHA engines (WEBJS and GOWS)
 
-GOWS is the recommended default (README, docker-compose.yml, Unraid template). The mock and the test suite still
-answer like WEBJS unless `MOCK_WA_ENGINE=GOWS` is set.
+GOWS is the recommended default (README, docker-compose.yml, Unraid template). The mock and the tests
+answer like GOWS too; `MOCK_WA_ENGINE=WEBJS` switches (tests/README.md, "Two engines").
 
 The app works with either; it asks WAHA which one runs (`state.engine`, from the session) and adapts:
 
@@ -106,7 +106,7 @@ The app works with either; it asks WAHA which one runs (`state.engine`, from the
   your devices and `events.MarkChatAsRead` (whole chat; `read: false` = marked unread). After
   WhatsApp's connection was down they come again with `FromFullSync`: applied only up to
   `Action.messageRange.lastMessageTimestamp`, never "up to now". GOWS's chat list has no unread counts, so
-  there's nothing to compare against afterwards. Chats are often named by privacy id; one WAHA couldn't place
+  there's nothing to compare against afterwards; opening a chat with nothing unread counts as reading it (`/open`). Chats are often named by privacy id; one WAHA couldn't place
   is asked about again (at most every 10 minutes), and an unmatched one is logged once.
 - **Which chat**: WEBJS puts the chat in `to` for your own messages and in `from` otherwise; GOWS always puts
   the chat in `from`, and in groups puts the sender in `to`/`participant` (you, for your own; null in

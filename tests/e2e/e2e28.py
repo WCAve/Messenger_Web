@@ -1,4 +1,5 @@
 """Member labels from an Android backup ("Import member labels only"), and which source wins."""
+# also-webjs: some steps only exist there (what WhatsApp Web copies from the phone)
 import sys, time, json, os, subprocess, urllib.request
 from playwright.sync_api import sync_playwright
 
@@ -7,6 +8,7 @@ def to_chats(pg):
     if pg.locator('button[aria-label="Back to settings"]').count(): pg.click('button[aria-label="Back to settings"]')
     pg.click('button[aria-label="Back to chats"]')
 S = sys.argv[1]; errors = []
+WEBJS = os.environ.get('MOCK_WA_ENGINE') == 'WEBJS'  # else GOWS, the default (run.sh)
 MW = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 DATA = os.environ.get('E2E_DATA') or os.path.join(MW, '.data')  # the app's data folder for this test run
 def req(base, path, data=None):
@@ -66,9 +68,10 @@ with sync_playwright() as p:
     assert d['myLabel'] == 'Buurman', d
     print('priorities ok')
 
-    # a live change still wins over the backup
-    wa('/mock/label-event', {'group': '120363000000000001@g.us', 'id': '33333333333333@lid', 'pn': '31655500001@c.us', 'tag': 'Nieuwe kok'})
-    until(lambda: labels('Familie')['Jan Bakker'] == 'Nieuwe kok', 10, 'live change lost')
+    if WEBJS:
+        # a live change still wins over the backup
+        wa('/mock/label-event', {'group': '120363000000000001@g.us', 'id': '33333333333333@lid', 'pn': '31655500001@c.us', 'tag': 'Nieuwe kok'})
+        until(lambda: labels('Familie')['Jan Bakker'] == 'Nieuwe kok', 10, 'live change lost')
     # shows in the chat
     to_chats(page)
     page.click(row('Buren')); page.wait_for_selector('.msg:has-text("Hoi buren")')

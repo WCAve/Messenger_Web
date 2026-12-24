@@ -47,8 +47,8 @@ Run the server by hand like `tests/e2e/run.sh` does (mocks on 8080/8090, `DATA_D
   (see "Debugging on the server" in docs/ARCHITECTURE.md), never for the database itself.
 - **WAHA**: check its docs (waha.devlike.pro) and source (github.com/devlikeapro/waha and its
   whatsapp-web.js fork) for exact endpoint shapes; WEBJS behaves differently from the other engines. For GOWS, WAHA's source
-  (src/core/engines/gows) shows the shapes; `tests/e2e/run.sh` with `MOCK_WA_ENGINE=GOWS` runs every suite
-  against a GOWS-shaped mock (suites for WEBJS-only features fail there by design).
+  (src/core/engines/gows) shows the shapes. The tests run against a GOWS-shaped mock; suites marked
+  `# also-webjs` run a second time as WEBJS (tests/README.md, "Two engines").
   Be gentle with it: no floods of requests.
 - **signal-cli-rest-api**: its swagger (github.com/bbernhard/signal-cli-rest-api, src/docs) is the
   reference; several things Signal can do aren't in the REST API.

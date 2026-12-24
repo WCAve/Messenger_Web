@@ -1,8 +1,10 @@
 """WhatsApp messages sent before you last read a chat stay read when they come in (again) as new; new ones
 don't; WhatsApp is told so the phone clears them; reading on the phone counts too; the dot is untouched."""
-import sys, time, json, urllib.request
+# also-webjs: some steps only exist there (what WhatsApp Web copies from the phone)
+import os, sys, time, json, urllib.request
 from playwright.sync_api import sync_playwright
 S = sys.argv[1]; errors = []
+WEBJS = os.environ.get('MOCK_WA_ENGINE') == 'WEBJS'  # else GOWS, the default (run.sh)
 JAN, SANNE = '31655500001@c.us', '31655500002@c.us'
 def wa(path, data=None):
     r = urllib.request.Request('http://127.0.0.1:8090' + path, data=json.dumps(data).encode() if data is not None else None, headers={'content-type': 'application/json'}, method='POST' if data is not None else 'GET')
@@ -42,7 +44,9 @@ with sync_playwright() as p:
     # Read on the phone (WhatsApp says 0 unread) also counts
     page.click(row('Jan Bakker')); time.sleep(0.5)  # not Familie: it's open, and an open chat reads everything
     s0 = badge('Familie')
-    wa('/mock/event', {'event': 'engine.event', 'payload': {'event': 'unread_count', 'data': {'id': '120363000000000001@g.us', 'unreadCount': 0}}}); time.sleep(1)
+    if WEBJS: said = {'event': 'unread_count', 'data': {'id': '120363000000000001@g.us', 'unreadCount': 0}}
+    else: said = {'event': 'events.MarkChatAsRead', 'data': {'JID': '120363000000000001@g.us', 'Action': {'read': True, 'messageRange': {'lastMessageTimestamp': int(time.time())}}, 'FromFullSync': False}}
+    wa('/mock/event', {'event': 'engine.event', 'payload': said}); time.sleep(1)
     wa('/mock/incoming', {'from': 'sanne', 'group': True, 'text': 'Oude in de groep', 'extra': {'ts': now - 7200_000}}); time.sleep(1.5)
     print('familie before/after:', s0, badge('Familie'))
     assert badge('Familie') == s0, badge('Familie')

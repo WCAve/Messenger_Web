@@ -2,8 +2,12 @@
 # Runs the browser tests against the mock Signal API and mock WAHA.
 #
 #   tests/e2e/run.sh                 all suites, 4 at a time
-#   tests/e2e/run.sh e2e27 e2e28     just these
+#   tests/e2e/run.sh e2e27 e2e28     just these (e2e27-webjs: as WAHA's WEBJS engine)
+#   MOCK_WA_ENGINE=WEBJS tests/e2e/run.sh   all of them as WEBJS
 #   JOBS=1 tests/e2e/run.sh          one at a time
+#
+# The fake WAHA answers like GOWS. Suites with a line "# also-webjs" have steps only WEBJS can do: a full run
+# does those a second time as WEBJS, as "<suite>-webjs".
 #
 # Needs: a build (npm run build), Python 3 with Playwright, and a Chromium Playwright can launch.
 # Every suite gets a fresh app: mocks and server are restarted and its test data is wiped.
@@ -19,6 +23,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${OUT:-$ROOT/.test-out}"
 JOBS="${JOBS:-4}"
+export MOCK_WA_ENGINE="${MOCK_WA_ENGINE:-GOWS}"
 mkdir -p "$OUT" "$OUT/shots" "$OUT/shots6" "$OUT/b28" # folders some suites write into
 cd "$ROOT"
 
@@ -82,9 +87,11 @@ PY
     t=$(flock "$QUEUE.lock" sh -c 'head -n1 "$1"; sed -i 1d "$1"' _ "$QUEUE")
     [ -z "$t" ] && break
     # A suite can ask for its own settings with a line "# server-env: NAME=value …"
-    SUITE_ENV=$(sed -n 's/^# server-env: //p' "tests/e2e/$t.py" | head -1)
+    file="${t%-webjs}"
+    SUITE_ENV=$(sed -n 's/^# server-env: //p' "tests/e2e/$file.py" | head -1)
+    [ "$t" != "$file" ] && SUITE_ENV="$SUITE_ENV MOCK_WA_ENGINE=WEBJS"
     if [ "$t" = e2e ]; then start_all nowa unlinked; else start_all; fi # the first suite: Signal only, not linked yet
-    python3 "tests/e2e/$t.py" "$OUT" > "$OUT/$t.log" 2>&1
+    env ${SUITE_ENV:-} python3 "tests/e2e/$file.py" "$OUT" > "$OUT/$t.log" 2>&1
     code=$?
     line="$t exit $code: $(tail -1 "$OUT/$t.log" | cut -c1-140)"
     flock "$RESULTS.lock" sh -c 'echo "$1" >> "$2"' _ "$line" "$RESULTS"
@@ -98,6 +105,7 @@ fi
 suites=("$@")
 if [ ${#suites[@]} -eq 0 ]; then
   mapfile -t suites < <(ls tests/e2e/e2e*.py | xargs -n1 basename | sed 's/\.py$//' | sort -V)
+  [ "$MOCK_WA_ENGINE" = WEBJS ] || mapfile -t -O ${#suites[@]} suites < <(grep -l '^# also-webjs' tests/e2e/e2e*.py | xargs -n1 basename | sed 's/\.py$/-webjs/' | sort -V)
 fi
 # Slowest first (they wait on purpose), then the rest in order.
 SLOW=(e2e43 e2e81 e2e80 e2e78 e2e77 e2e76 e2e71 e2e72 e2e73 e2e74 e2e75 e2e59 e2e61 e2e62 e2e64 e2e65 e2e66 e2e67 e2e68 e2e69 e2e70 e2e52 e2e53 e2e40 e2e e2e9 e2e44 e2e58 e2e42 e2e57 e2e19 e2e11 e2e27 e2e10)

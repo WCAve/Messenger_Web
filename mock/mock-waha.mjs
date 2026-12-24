@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
  * A small fake WAHA (WhatsApp HTTP API) for development and tests. No WhatsApp involved.
- * It answers the way WAHA's WEBJS engine does (raw ids in quotes and edits, per-member group acks,
- * typing only for chats you subscribed to, wwebjs-shaped chats and groups).
+ * It answers like WAHA's GOWS engine (toGows below); with MOCK_WA_ENGINE=WEBJS like that one (wwebjs-shaped
+ * messages, chats and groups). Both: raw ids in quotes and edits, per-member group acks, typing only for
+ * chats you subscribed to.
  *
  *   node mock/mock-waha.mjs            # port 8090, API key "test-waha-key"
  *   MOCK_WA_LINKED=1 …                 # start already linked
- *   MOCK_WA_ENGINE=GOWS …              # answer like the GOWS engine instead (see toGows below)
+ *   MOCK_WA_ENGINE=WEBJS …             # answer like the WEBJS engine instead
  *
  * Test hooks:
  *   POST /mock/incoming {"from":"jan","text":"hi","group":false,"extra":{…}}   incoming message
@@ -21,7 +22,7 @@ import zlib from 'node:zlib';
 const PORT = Number(process.env.MOCK_WAHA_PORT ?? 8090);
 const KEY = process.env.MOCK_WAHA_KEY ?? 'test-waha-key';
 const SESSION = 'default';
-const ENGINE = (process.env.MOCK_WA_ENGINE || 'WEBJS').toUpperCase();
+const ENGINE = (process.env.MOCK_WA_ENGINE || 'GOWS').toUpperCase();
 const GOWS = ENGINE === 'GOWS';
 const ME = { id: '31600000009@c.us', pushName: 'Wouter', lid: '99999999999999@lid' };
 const PEOPLE = {

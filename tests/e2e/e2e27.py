@@ -1,7 +1,9 @@
 """Group management on both networks, and member labels (existing, live updates, your own)."""
-import sys, time, json, urllib.request
+# also-webjs: some steps only exist there (what WhatsApp Web copies from the phone)
+import os, sys, time, json, urllib.request
 from playwright.sync_api import sync_playwright
 S = sys.argv[1]; errors = []
+WEBJS = os.environ.get('MOCK_WA_ENGINE') == 'WEBJS'  # else GOWS, the default (run.sh)
 def req(base, path, data=None):
     r = urllib.request.Request(base + path, data=json.dumps(data).encode() if data is not None else None, headers={'content-type': 'application/json'}, method='POST' if data is not None else 'GET')
     return json.loads(urllib.request.urlopen(r).read() or b'null')
@@ -38,9 +40,10 @@ with sync_playwright() as p:
     page.wait_for_selector(panel + ' .member-row:has-text("You") .member-label:text("Papa")', timeout=8000)
     assert page.input_value(panel + ' input[aria-label="Your member label"]') == 'Papa'
     page.wait_for_selector('.msg .author:has-text("Sanne") .author-label:text("Organiser")', timeout=8000)
-    # a label changed on someone's phone: arrives only as a live update
-    wa('/mock/label-event', {'group': FAM, 'id': '33333333333333@lid', 'pn': '31655500001@c.us', 'tag': 'Kok'})
-    page.wait_for_selector(panel + ' .member-row:has-text("Jan Bakker") .member-label:text("Kok")', timeout=10000)
+    if WEBJS:  # GOWS: e2e76
+        # a label changed on someone's phone: arrives only as a live update
+        wa('/mock/label-event', {'group': FAM, 'id': '33333333333333@lid', 'pn': '31655500001@c.us', 'tag': 'Kok'})
+        page.wait_for_selector(panel + ' .member-row:has-text("Jan Bakker") .member-label:text("Kok")', timeout=10000)
     print('existing labels ok')
     # rename
     page.click(panel + ' button[aria-label="Edit group name"]')
