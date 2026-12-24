@@ -29,6 +29,8 @@ import { abandonLoading, finishLoading, getState, setDraft, setHasNewer, setStat
 import type { Attachment, Conversation, LinkPreview, MediaItem, Message, Network } from '../types';
 import { NETWORK_LABEL, capsFor, useNetworkReady, useWaFeature } from '../networks';
 import { durationLabel, fileToBase64, formatDay, formatSize, formatTime, hueFor, isJumbomoji, safeHref, sameDay, untilLabel } from '../util';
+import type { Markup } from '../markup';
+import { PhotoEditor } from './PhotoEditor';
 import { type PickedGif, type PickedSticker, Picker, type PickerTab } from './Picker';
 import { Dialog, GifDialog, PollDialog, PollView } from './Extras';
 import { ContactCards, ShareContactDialog } from './ContactCards';
@@ -1567,12 +1569,12 @@ export function Lightbox({ item, onClose }: { item: LightboxItem; onClose: () =>
       role="dialog"
       aria-label={video ? 'Video' : 'Image'}
       onClick={close}
-      onTouchStart={(e) => (touchX.current = e.touches[0]?.clientX ?? null)}
+      onTouchStart={(e) => (touchX.current = e.touches.length === 1 ? e.touches[0].clientX : null)} // two fingers: zooming
       onTouchEnd={(e) => {
         const start = touchX.current;
         touchX.current = null;
         const dx = start === null ? 0 : (e.changedTouches[0]?.clientX ?? start) - start;
-        if (Math.abs(dx) > 50) void go(dx > 0 ? -1 : 1); // swipe right: the older one, like turning a page back
+        if (Math.abs(dx) > 50 && !e.currentTarget.querySelector('img.zoomed')) void go(dx > 0 ? -1 : 1); // swipe right: the older one, like turning a page back
       }}
     >
       <header onClick={(e) => e.stopPropagation()}>
@@ -1602,6 +1604,105 @@ export function Lightbox({ item, onClose }: { item: LightboxItem; onClose: () =>
   );
 }
 
+const MAX_ZOOM = 8;
+
+/**
+ * The photo in the viewer: scroll (or pinch, or + and −) to zoom towards the mouse, drag to look around,
+ * double click to zoom in and back. The picture moves with a CSS transform: `z` times as large, its middle
+ * `x`,`y` pixels from where it is without zoom.
+ */
+function ZoomImage({ src, alt, sticker, onError, onLoad }: { src: string; alt: string; sticker: boolean; onError: () => void; onLoad: () => void }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [view, setView] = useState({ z: 1, x: 0, y: 0 });
+  const now = useRef(view);
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+
+  const put = useCallback((z: number, x: number, y: number) => {
+    const el = ref.current;
+    if (!el) return;
+    z = Math.min(MAX_ZOOM, Math.max(1, z));
+    // It always covers the place it has without zoom, so it can't get lost and ends up there when zooming out
+    const maxX = (el.offsetWidth * (z - 1)) / 2;
+    const maxY = (el.offsetHeight * (z - 1)) / 2;
+    now.current = { z, x: Math.min(maxX, Math.max(-maxX, x)), y: Math.min(maxY, Math.max(-maxY, y)) };
+    setView(now.current);
+  }, []);
+  /** `factor` × as large, with the point of the photo at (cx, cy) on the screen staying there. */
+  const zoomAt = useCallback(
+    (factor: number, cx?: number, cy?: number) => {
+      const el = ref.current;
+      if (!el) return;
+      const v = now.current;
+      const r = el.getBoundingClientRect();
+      const z = Math.min(MAX_ZOOM, Math.max(1, v.z * factor));
+      const dx = (cx ?? r.left + r.width / 2) - (r.left + r.width / 2);
+      const dy = (cy ?? r.top + r.height / 2) - (r.top + r.height / 2);
+      put(z, v.x + dx * (1 - z / v.z), v.y + dy * (1 - z / v.z));
+    },
+    [put],
+  );
+
+  useEffect(() => {
+    const box = ref.current?.closest<HTMLElement>('.lightbox');
+    if (!box) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault(); // also Ctrl+scroll (a touchpad pinch): the photo, not the page
+      const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1); // Firefox counts lines
+      zoomAt(Math.exp(-Math.max(-300, Math.min(300, px)) * (e.ctrlKey ? 0.01 : 0.002)), e.clientX, e.clientY);
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey) return;
+      if (e.key === '+' || e.key === '=') zoomAt(1.4);
+      else if (e.key === '-') zoomAt(1 / 1.4);
+      else if (e.key === '0') put(1, 0, 0);
+    };
+    const onResize = () => put(now.current.z, now.current.x, now.current.y);
+    box.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      box.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [zoomAt, put]);
+
+  return (
+    <img
+      ref={ref}
+      className={[sticker && 'lightbox-sticker', view.z > 1 && 'zoomed'].filter(Boolean).join(' ') || undefined}
+      src={src}
+      alt={alt}
+      draggable={false}
+      style={view.z > 1 ? { transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` } : undefined}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => (now.current.z > 1 ? put(1, 0, 0) : zoomAt(2.5, e.clientX, e.clientY))}
+      onError={onError}
+      onLoad={onLoad}
+      onPointerDown={(e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const f = fingers.current;
+        const was = f.get(e.pointerId);
+        if (!was) return;
+        const v = now.current;
+        const other = [...f].find(([id]) => id !== e.pointerId)?.[1];
+        f.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (other) {
+          const d0 = Math.hypot(was.x - other.x, was.y - other.y);
+          const d1 = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+          if (d0 > 0) zoomAt(d1 / d0, (e.clientX + other.x) / 2, (e.clientY + other.y) / 2);
+        } else if (v.z > 1) put(v.z, v.x + e.clientX - was.x, v.y + e.clientY - was.y);
+      }}
+      onPointerUp={(e) => fingers.current.delete(e.pointerId)}
+      onPointerCancel={(e) => fingers.current.delete(e.pointerId)}
+    />
+  );
+}
+
 /** One photo or video in the viewer. Remounted per item, so a playing video stops when you step away. A
  *  file from imported WhatsApp history that isn't here yet is fetched; it's tried again until it arrives. */
 function LightboxMedia({ att, src: own, what = 'sticker' }: { att: Attachment; src?: string; what?: string }) {
@@ -1625,12 +1726,11 @@ function LightboxMedia({ att, src: own, what = 'sticker' }: { att: Attachment; s
           <video key={tries} src={src} controls autoPlay onClick={stop} onError={retry} onLoadedData={() => setLoaded(true)} />
         )
       ) : (
-        <img
+        <ZoomImage
           key={tries}
-          className={att.sticker ? 'lightbox-sticker' : undefined}
+          sticker={!!att.sticker}
           src={src}
           alt={att.sticker ? 'Sticker' : (att.caption ?? att.filename ?? 'Image')}
-          onClick={stop}
           onError={own ? () => setFailed(true) : retry}
           onLoad={() => setLoaded(true)}
         />
@@ -1676,7 +1776,10 @@ interface Pending {
   progress?: number; // 0–1 while it's uploaded in pieces
   voiceNote?: boolean; // recorded here: sent as a voice message
   audioUrl?: string; // to listen to it before sending
+  edited?: { source: File; markup: Markup }; // drawn on (PhotoEditor): the photo without it, and what's on it
 }
+/** Photos you can draw on. Not GIFs: they'd stop moving. */
+const canDrawOn = (p: Pending) => !!p.preview && !/gif|svg/.test(p.file.type) && !p.shrinking && p.progress === undefined && !p.useOriginal;
 let pendingKey = 0;
 const MAX_RECORDING_MS = 15 * 60_000;
 
@@ -1812,6 +1915,7 @@ function Composer({
   // Slash commands: the list while the name is typed (commands.ts)
   const [cmdSuggest, setCmdSuggest] = useState<{ items: Command[]; index: number } | null>(null);
   const [gifQuery, setGifQuery] = useState<string | undefined>(undefined);
+  const [drawing, setDrawing] = useState<number | null>(null); // the attached photo that's open in the editor
   const [gif, setGif] = useState<PickedGif | null>(null); // picked: its window with a caption is open
   const gifDraft = text.trim().startsWith('/') ? '' : text.trim(); // already typed: becomes the caption
   // Recording a voice message: the time so far while it runs (the recording then waits in `files`)
@@ -1984,6 +2088,7 @@ function Composer({
   }
   const shrinking = files.some((f) => f.shrinking);
   const unsendable = files.some((f) => f.problem);
+  const drawn = drawing === null ? undefined : files.find((f) => f.key === drawing);
   // Typing what goes after a command ("/gif ca…"): what it takes, as a reminder
   const typedCommand = !editing && /^\/[a-z]+\s/i.test(text) ? parseCommand(text) : null;
   const commandHint = typedCommand ? findCommand(typedCommand.name, conversation) : undefined;
@@ -2488,11 +2593,37 @@ function Composer({
       )}
       {pollOpen && <PollDialog conversationId={id} onClose={() => (setPollOpen(false), area.current?.focus())} />}
       {contactOpen && <ShareContactDialog conversation={conversation} onClose={() => (setContactOpen(false), area.current?.focus())} />}
+      {drawn && (
+        <PhotoEditor
+          source={drawn.edited?.source ?? drawn.original ?? drawn.file}
+          initial={drawn.edited?.markup}
+          onClose={() => (setDrawing(null), area.current?.focus())}
+          onDone={(file, markup) => {
+            if (drawn.preview) URL.revokeObjectURL(drawn.preview);
+            const source = drawn.edited?.source ?? drawn.original ?? drawn.file;
+            // No "send the original instead" any more: that one doesn't have what you hid
+            setFiles((all) => all.map((x) => (x.key === drawn.key ? { key: x.key, file, preview: URL.createObjectURL(file), edited: { source, markup } } : x)));
+            setDrawing(null);
+            area.current?.focus();
+          }}
+        />
+      )}
       {files.length > 0 && (
         <div className="pending-files">
           {files.map((p, i) => (
             <div key={p.key} className={`pending-file${p.original || p.shrinking || p.problem || p.bigNote || p.progress !== undefined || p.voiceNote ? ' noted' : ''}${p.problem ? ' unsendable' : ''}${p.voiceNote ? ' voice-pending' : ''}`}>
-              {p.preview ? <img src={p.preview} alt="" /> : <Icon name={p.voiceNote ? 'mic' : 'file'} size={28} />}
+              {p.preview && canDrawOn(p) ? (
+                <button className="edit-photo" onClick={() => setDrawing(p.key)} disabled={sending} aria-label={`Edit ${p.file.name}`} title="Crop, draw or put text on it">
+                  <img src={p.preview} alt="" />
+                  <b>
+                    <Icon name="pencil" size={12} /> {p.edited ? 'Edited' : 'Edit'}
+                  </b>
+                </button>
+              ) : p.preview ? (
+                <img src={p.preview} alt="" />
+              ) : (
+                <Icon name={p.voiceNote ? 'mic' : 'file'} size={28} />
+              )}
               <span>{p.voiceNote ? 'Voice message' : p.useOriginal && p.original ? p.original.name : p.file.name}</span>
               {p.audioUrl && (
                 <audio

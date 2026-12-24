@@ -189,6 +189,7 @@ Back up both appdata folders:
 - Disappearing messages: set the timer from chat or group info, messages and their files are deleted from Messenger Web when it runs out. Switching the timer off needs your phone (the Signal API can't send "off" yet)
 - Emoji in Google's Noto style by default (or Microsoft Fluent 3D, Twemoji or your system's, in Settings → Emoji), built in so nothing loads from elsewhere
 - Emoji picker with your most used emoji first (counted on the server, so every browser shares them), and Slack/WhatsApp-style `:shortcode` suggestions (`:lau` → 😆, `:thumbsup:` → 👍). Names several emoji share, like `:laugh:`, give the one you use most
+- Photo editor before sending: crop, turn, pen, marker, arrows, shapes, hide a part, text (Impact included); zoom in the photo viewer by scrolling or pinching
 - GIF picker (Giphy, needs a free key; see [Settings](#settings)), with a caption if you like; received GIFs loop silently
 - Stickers: shown in chats, sent from the sticker tab (packs installed on your phone appear automatically), and new packs added by pasting a signal.art link
 - One sticker picker for every chat: Signal packs, your own packs and recent stickers. A **sticker manager** (⋮ menu, or the gear in the picker) puts WhatsApp stickers into your own packs: received ones, ones imported from the backup folder, or your own images. Signal packs go as Signal stickers in Signal chats and as WhatsApp stickers in WhatsApp chats; your own packs go as WhatsApp stickers in WhatsApp chats and as a picture in Signal chats (Signal's API can't upload packs)
@@ -256,7 +257,7 @@ It auto-replies to anything you send, and messages containing "fail" are rejecte
 The sample group has a description, admins, an avatar, a member with only a profile name and one Signal knows nothing about, a GIF (silent MP4) and a normal video, and a mention stored as a phone number. Group sends take a second, with delivery receipts arriving before the send returns, like on real Signal.
 `POST /mock/incoming {"from":"bob","text":"hi","group":true}` on the mock injects incoming messages.
 
-Emoji artwork is in `web/public/emoji`, made by `web/scripts/gen-emoji-assets.py` from the upstream sets (instructions at the top of that script): [Noto Color Emoji](https://github.com/googlefonts/noto-emoji) (SIL OFL 1.1), [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT) and [Twemoji](https://github.com/jdecked/twemoji) (graphics CC-BY 4.0, © Twitter, Inc. and other contributors). Each folder has its license.
+Emoji artwork is in `web/public/emoji`, made by `web/scripts/gen-emoji-assets.py` from the upstream sets (instructions at the top of that script): [Noto Color Emoji](https://github.com/googlefonts/noto-emoji) (SIL OFL 1.1), [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT) and [Twemoji](https://github.com/jdecked/twemoji) (graphics CC-BY 4.0, © Twitter, Inc. and other contributors). Each folder has its license. The photo editor's Impact lookalike is [Anton](https://github.com/googlefonts/AntonFont) (SIL OFL 1.1, `web/public/fonts`), used where Impact itself isn't installed.
 
 ### Tests and code guide
 

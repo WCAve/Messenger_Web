@@ -21,6 +21,7 @@ with a comment saying what it does; this is the map.
 | `notifications.ts` | Browser notifications (permission state, pictures with initials) |
 | `favicon.ts` | Unread count inside the tab icon |
 | `exporter.ts` | Exporting chats: pages through messages, fetches files, makes small photos, writes txt (WhatsApp's format), html, json and csv |
+| `markup.ts` | Drawing on a photo before it's sent: what's on it and painting that, the same for the screen and the finished file |
 | `shrink.ts` | Making large photos smaller in the browser before sending |
 | `zip.ts` | A small ZIP writer for the export (no library) |
 | `changelog.ts` | What's new, in plain words; shown after an update (`components/WhatsNew.tsx`). Add a line for every change people notice |
@@ -31,6 +32,7 @@ with a comment saying what it does; this is the map.
 | `Chat.tsx` | The open chat: header, message list, attachments, lightbox, composer (map in its header) |
 | `InfoPanel.tsx` | Right panel: chat info, search in chat / go to date, message info, a group member's profile (`PersonPanel`, from their name or picture in a group message) |
 | `GroupManage.tsx` | Group management parts of chat info, New group, join by link |
+| `PhotoEditor.tsx` | The editor for an attached photo (crop, draw, text, hide), opened with ✎ on it above the message box; the drawing is in `markup.ts` |
 | `Picker.tsx` | Emoji / sticker / GIF picker (opened by the composer's own buttons, no tabs then; resizable, size in localStorage `picker-size`) |
 | `StickerManager.tsx` | Sticker manager |
 | `StickerSorter.tsx` | The sticker sorting game (full screen): swipe to keep / throw away, search words, look-alikes |

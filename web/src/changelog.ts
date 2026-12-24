@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-24-4',
+    date: '24 December 2026',
+    items: [
+      'Edit a photo before sending it: click “Edit” on the photo above the message box. You can crop and turn it, draw, mark, add arrows, boxes and circles, hide a part, and put text on it (also in Impact, for memes).',
+      'Photo viewer: scroll to zoom in where your mouse is, drag to look around, double click to zoom in and back. On a phone: pinch.',
+    ],
+  },
+  {
     id: '2026-12-24-3',
     date: '24 December 2026',
     items: ['Fixed (WhatsApp): GIFs you send now arrive as a moving GIF, with the caption under it, instead of a file to download.'],

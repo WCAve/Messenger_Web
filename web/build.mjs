@@ -40,7 +40,7 @@ function compressFont() {
 const options = {
   entryPoints: [path.join(root, 'src/main.tsx')],
   bundle: true,
-  external: ['/emoji/*'], // served from public/, not bundled
+  external: ['/emoji/*', '/fonts/*'], // served from public/, not bundled
   outdir: path.join(dist, 'assets'),
   entryNames: watch ? 'app' : 'app-[hash]',
   format: 'esm',
