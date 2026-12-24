@@ -59,10 +59,9 @@ with sync_playwright() as p:
     # --- the picker is the same everywhere ---
     def open_stickers():
         page.click('.composer button[aria-label=Stickers]')
-        page.wait_for_selector('nav.sticker-packs')
+        page.wait_for_selector('nav.sticker-packs button:has(img)')  # the row shows first, its packs a moment later
     page.click(row('Jan Bakker')); page.wait_for_selector('.msg:has-text("Kijk eens")')
     open_stickers()
-    nav_wa = [page.get_attribute(x, 'title') for x in ['nav.sticker-packs button'] for _ in [0]]
     assert page.locator('nav.sticker-packs button[title="Blob faces"]').count() == 1
     assert page.locator('nav.sticker-packs button[title="Hondjes"]').count() == 1
     # your pack, in WhatsApp: a WhatsApp sticker
