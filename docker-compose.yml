@@ -14,13 +14,18 @@ services:
       - ./data/signal-api:/home/.local/share/signal-cli
     # No ports published: only Messenger Web talks to it.
 
+  # WAHA talks to WhatsApp in one of two ways ("engines"). Change the image and WHATSAPP_DEFAULT_ENGINE together:
+  #   WEBJS  devlikeapro/waha:chrome   a real WhatsApp Web in a hidden browser (Chrome: Chromium can't send videos)
+  #   GOWS   devlikeapro/waha:gows     no browser, so it can't freeze like one; a few things only work on your
+  #                                    phone (see the README). On ARM (Raspberry Pi): devlikeapro/waha:gows-arm
+  # Switching later keeps your messages, but WhatsApp has to be linked again with a QR code.
   waha:
-    image: devlikeapro/waha:chrome # Chrome, not Chromium: needed to send videos
+    image: devlikeapro/waha:chrome
     container_name: waha
     restart: unless-stopped
     environment:
       - WAHA_API_KEY=${WAHA_API_KEY:?set WAHA_API_KEY}
-      - WHATSAPP_DEFAULT_ENGINE=WEBJS # what Messenger Web is developed and tested against
+      - WHATSAPP_DEFAULT_ENGINE=WEBJS # or GOWS, with the gows image
     volumes:
       - ./data/waha:/app/.sessions
     # No ports published: only Messenger Web talks to it.

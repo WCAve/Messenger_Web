@@ -57,7 +57,7 @@ WAHA can talk to WhatsApp in two ways ("engines"), and Messenger Web works with 
 | | WEBJS | GOWS |
 |---|---|---|
 | How it works | A real WhatsApp Web in a hidden browser | Connects directly, no browser |
-| Image | `devlikeapro/waha:chrome` (the plain image has Chromium, which can't send videos) | `devlikeapro/waha:gows` |
+| Image | `devlikeapro/waha:chrome` (the plain image has Chromium, which can't send videos) | `devlikeapro/waha:gows` (on ARM, like a Raspberry Pi: `gows-arm`) |
 | Good to know | Can freeze now and then, like any browser | Can't freeze that way, but pinning messages, archiving, contacts' "about" text and blocking only work on your phone (archiving here stays in Messenger Web) |
 
 You can switch later: your stored messages stay, but you have to link WhatsApp again with a QR code.
