@@ -52,20 +52,20 @@ Note the host port (the template's default is **8739**).
 
 ### 2. WAHA (skip for Signal only)
 
-WAHA can talk to WhatsApp in two ways ("engines"), and Messenger Web works with both:
+WAHA can talk to WhatsApp in two ways ("engines"), and Messenger Web works with both. **GOWS is the recommended one**; pick WEBJS if you need something GOWS can't do:
 
-| | WEBJS | GOWS |
+| | GOWS (recommended) | WEBJS |
 |---|---|---|
-| How it works | A real WhatsApp Web in a hidden browser | Connects directly, no browser |
-| Image | `devlikeapro/waha:chrome` (the plain image has Chromium, which can't send videos) | `devlikeapro/waha:gows` (on ARM, like a Raspberry Pi: `gows-arm`) |
-| Good to know | Can freeze now and then, like any browser | Can't freeze that way, but pinning messages, archiving, contacts' "about" text and blocking only work on your phone (archiving here stays in Messenger Web) |
+| How it works | Connects directly, no browser | A real WhatsApp Web in a hidden browser |
+| Image | `devlikeapro/waha:gows` (on ARM, like a Raspberry Pi: `gows-arm`) | `devlikeapro/waha:chrome` (the plain image has Chromium, which can't send videos) |
+| Good to know | Can't freeze like a browser, but pinning messages, archiving, contacts' "about" text and blocking only work on your phone (archiving here stays in Messenger Web) | Can do those things too, but can freeze now and then, like any browser |
 
 You can switch later: your stored messages stay, but you have to link WhatsApp again with a QR code.
 
 Install **WAHA** with the image for the engine you picked, and set:
 
 - `WAHA_API_KEY`: a long random key (or use the one WAHA prints in its log on first start).
-- `WHATSAPP_DEFAULT_ENGINE`: `WEBJS` or `GOWS`, matching the image. WAHA's other engines aren't supported.
+- `WHATSAPP_DEFAULT_ENGINE`: `GOWS` or `WEBJS`, matching the image. WAHA's other engines aren't supported.
 - Keep its sessions folder (`/app/.sessions`) on appdata so the link survives updates.
 
 Note the host port you gave it (for example **6523**). You don't need to link WhatsApp in WAHA's own dashboard: Messenger Web creates the session and shows the QR code.
@@ -230,7 +230,7 @@ WhatsApp chats sit in the same list as Signal chats, with a small **W** or **S**
 - Not on WhatsApp chats: disappearing-message settings, ending polls and changing group pictures (do those on your phone)
 - Replies: WhatsApp only links a reply when WhatsApp Web still has the original (it may know it by the privacy id instead of the number; both are tried). For older messages, like most of an imported backup, the reply goes out with the original as a `> ` quote, and the reply bar says so before you send
 - **Full history from an Android backup** (Settings → WhatsApp → *Import full history from an Android backup*): turn on end-to-end encrypted backup with a 64-digit key on the phone, back up, and upload `msgstore.db.crypt15` (or copy it into `whatsapp-backup/` in the data folder). Every chat and message the phone has is imported, with replies, reactions and group events; messages already here are skipped. Then copy the phone's `WhatsApp/Media` folder into the same `whatsapp-backup/` folder and click *Add media from the folder*. The key isn't stored, and the backup and its decrypted copy are deleted after the import
-- Works with WAHA's **WEBJS** and **GOWS** engines; a few things above don't work with GOWS (see [WAHA](#2-waha-skip-for-signal-only)). With WEBJS you see that a call came in, but not whether you answered it on your phone, so call lines read "Incoming voice call" unless WhatsApp sends its own call log
+- Works with WAHA's **GOWS** (recommended) and **WEBJS** engines; a few things above don't work with GOWS (see [WAHA](#2-waha-skip-for-signal-only)). With WEBJS you see that a call came in, but not whether you answered it on your phone, so call lines read "Incoming voice call" unless WhatsApp sends its own call log
 
 **Not supported**: voice/video calls, stories, message history from before linking (signal-cli doesn't support Signal's history transfer), editing messages that have attachments, changing your last name (the Signal API only sets the first name), view-once media.
 

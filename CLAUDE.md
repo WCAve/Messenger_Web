@@ -2,8 +2,8 @@
 
 Signal and WhatsApp in one self-hosted web app. Runs on the owner's Unraid box as the `signal-web`
 container (image `ghcr.io/wcave/messenger_web`, built by CI on every push), next to
-signal-cli-rest-api (port 8739) and WAHA (port 6523; **WEBJS** engine with the Chrome image, or the browser-free **GOWS** engine: both
-are supported, see "WAHA engines" in docs/ARCHITECTURE.md).
+signal-cli-rest-api (port 8739) and WAHA (port 6523; the browser-free **GOWS** engine is
+the default, **WEBJS** with the Chrome image is supported too; see "WAHA engines" in docs/ARCHITECTURE.md).
 
 **Read first:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (how it works, ids, kv keys, pitfalls),
 then [server/README.md](server/README.md) / [web/README.md](web/README.md) (which file does what).

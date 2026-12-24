@@ -8,8 +8,8 @@ either protocol itself; it drives two other containers:
                                                    │                    │
                                    REST + websocket│                    │REST + websocket
                                                    ▼                    ▼
-                                signal-cli-rest-api (Signal)      WAHA, WEBJS engine (WhatsApp Web
-                                bbernhard, json-rpc mode          in Chrome/Chromium inside WAHA)
+                                signal-cli-rest-api (Signal)      WAHA (WhatsApp): GOWS engine, or
+                                bbernhard, json-rpc mode          WEBJS (WhatsApp Web in Chrome)
 ```
 
 - **Server** (`server/src`, TypeScript, no runtime dependencies: node:sqlite, built-in fetch/WebSocket).
@@ -86,6 +86,9 @@ Small settings, caches and one-off flags. `<x>` is a variable part.
 | `*_v1`, `*_v2` (e.g. `wa_dupes_v1`, `wa_hd_pairs_v2`, `wa_mention_lids_v1`) | one-off clean-ups done; bump the version to run one again |
 
 ## WAHA engines (WEBJS and GOWS)
+
+GOWS is the recommended default (README, docker-compose.yml, Unraid template). The mock and the test suite still
+answer like WEBJS unless `MOCK_WA_ENGINE=GOWS` is set.
 
 The app works with either; it asks WAHA which one runs (`state.engine`, from the session) and adapts:
 
