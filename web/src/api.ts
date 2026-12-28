@@ -23,12 +23,13 @@ export class ApiError extends Error {
 /** Fired when the server says our session is gone. */
 export const onUnauthorized = new EventTarget();
 
-async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, url: string, body?: unknown, timeoutMs?: number): Promise<T> {
   const res = await fetch(url, {
     method,
     credentials: 'same-origin',
     headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -51,6 +52,8 @@ export const api = {
   startChat: (b: { number?: string; uuid?: string; network?: 'whatsapp'; jid?: string }) => call<Conversation>('POST', '/api/conversations', b),
   directory: () =>
     call<{ contacts: DirectoryContact[]; groups: { id: number; title: string; network: 'signal' | 'whatsapp' }[]; waContacts: WaContact[] }>('GET', '/api/directory'),
+  /** The moving GIF at a web address (base64), for a picture copied from a page; `still` = it doesn't move. */
+  fetchGif: (url: string) => call<{ gif?: string | null; still?: true }>('POST', '/api/fetch-gif', { url }, 25_000),
   whatsapp: () => call<WaState>('GET', '/api/whatsapp'),
   whatsappLogout: () => call<WaState>('POST', '/api/whatsapp/logout'),
   whatsappRestart: () => call<WaState>('POST', '/api/whatsapp/restart'),

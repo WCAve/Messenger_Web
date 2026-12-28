@@ -22,7 +22,7 @@ import { getSettings, updateSettings } from './settings.js';
 import { getManifest, getStickerImage, isPackId, listPacks, parsePackLink, refreshPacks } from './stickers.js';
 import { applyPendingReceipts, humanDuration } from './ingest.js';
 import { type Ranges, cleanRanges, toApiMarkup } from './richtext.js';
-import { linkPreview } from './linkpreview.js';
+import { fetchGif, linkPreview } from './linkpreview.js';
 import { emojiIn, emojiUsage, recordAlias, recordEmoji } from './emojiusage.js';
 import { forgetQuickReactions, quickReactions } from './reactions.js';
 import { PIN_DURATIONS, applyPin, applyUnpin, listPins } from './pins.js';
@@ -1055,6 +1055,13 @@ export function buildRouter(log: (level: 'info' | 'warn' | 'error', msg: string)
     if (!getSettings().sendLinkPreviews) return { preview: null };
     const p = await linkPreview(String(ctx.query.get('url') ?? ''));
     return { preview: p ? { url: p.url, title: p.title, description: p.description, image: p.image ? `data:${p.image.type};base64,${p.image.data}` : null } : null };
+  });
+
+  // A GIF copied from a web page: browsers copy only its first frame, plus the address. The moving one, fetched here.
+  r.post('/api/fetch-gif', async (ctx) => {
+    const gif = await fetchGif(String(ctx.body?.url ?? ''));
+    if (gif === 'still') return { still: true };
+    return { gif: gif ? gif.toString('base64') : null };
   });
 
   // Forward a message (text, files, sticker) to other chats. Quotes are left behind, like Signal.

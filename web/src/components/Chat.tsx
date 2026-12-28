@@ -1771,6 +1771,8 @@ interface Pending {
   original?: File; // set when `file` is a smaller version
   useOriginal?: boolean; // "Send the original as a file instead"
   shrinking?: boolean;
+  fetching?: boolean; // a GIF copied from a web page: the moving one is on its way (now: its first frame)
+  stillNote?: boolean; // … and it couldn't be had: only the first frame
   problem?: string; // can't be sent (too big): says why
   bigNote?: string; // a big video the server will make smaller
   progress?: number; // 0–1 while it's uploaded in pieces
@@ -1779,7 +1781,21 @@ interface Pending {
   edited?: { source: File; markup: Markup }; // drawn on (PhotoEditor): the photo without it, and what's on it
 }
 /** Photos you can draw on. Not GIFs: they'd stop moving. */
-const canDrawOn = (p: Pending) => !!p.preview && !/gif|svg/.test(p.file.type) && !p.shrinking && p.progress === undefined && !p.useOriginal;
+const canDrawOn = (p: Pending) => !!p.preview && !/gif|svg/.test(p.file.type) && !p.shrinking && !p.fetching && p.progress === undefined && !p.useOriginal;
+
+/**
+ * "Copy image" on a GIF in a browser gives its first frame as a PNG, and a bit of HTML with the address of
+ * the real one. That address, when it looks like a GIF (other pictures are fine as they are).
+ */
+function copiedGifUrl(d: DataTransfer): string | null {
+  if (d.files.length !== 1 || !d.files[0].type.startsWith('image/') || d.files[0].type === 'image/gif') return null;
+  const html = d.getData('text/html');
+  if (!html) return null;
+  const imgs = new DOMParser().parseFromString(html, 'text/html').images;
+  const src = imgs.length === 1 ? (imgs[0].getAttribute('src') ?? '') : '';
+  if (/^data:image\/gif;base64,/i.test(src)) return src;
+  return /^https?:\/\//i.test(src) && /gif|giphy|tenor/i.test(src) ? src : null;
+}
 let pendingKey = 0;
 const MAX_RECORDING_MS = 15 * 60_000;
 
@@ -2080,13 +2096,35 @@ function Composer({
     // Check again with what this server takes (asked once)
     void getLimits().then((l) => setFiles((prev) => prev.map((x) => (added.some((a) => a.key === x.key) ? { ...x, problem: undefined, bigNote: undefined, ...sizeCheck(x.original ?? x.file, l, conversation.network) } : x))));
     // Large photos are made smaller here before sending (shrink.ts); the chip says so.
-    for (const p of added.filter((x) => x.shrinking)) {
-      void shrinkPhoto(p.file)
-        .catch(() => null)
-        .then((small) => setFiles((prev) => prev.map((x) => (x.key === p.key ? { ...x, shrinking: false, ...(small ? { file: small, original: p.file } : {}) } : x))));
-    }
+    for (const p of added.filter((x) => x.shrinking)) makeSmaller(p.key, p.file);
   }
-  const shrinking = files.some((f) => f.shrinking);
+  function makeSmaller(key: number, file: File) {
+    void shrinkPhoto(file)
+      .catch(() => null)
+      .then((small) => setFiles((prev) => prev.map((x) => (x.key === key ? { ...x, shrinking: false, ...(small ? { file: small, original: file } : {}) } : x))));
+  }
+  /** A GIF copied from a web page: its first frame shows while the server fetches the moving one. */
+  async function addCopiedGif(frame: File, url: string) {
+    const key = ++pendingKey;
+    setFiles((prev) => [...prev, { key, file: frame, preview: URL.createObjectURL(frame), fetching: true }]);
+    const got = await (url.startsWith('data:') ? Promise.resolve({ gif: url.slice(url.indexOf(',') + 1), still: undefined }) : api.fetchGif(url)).catch(() => null);
+    let gif: File | null = null;
+    try {
+      const name = /([^/?#]+?)(?:\.\w{2,5})?(?:[?#]|$)/.exec(url.startsWith('data:') ? 'image' : new URL(url).pathname.split('/').pop() || 'image')?.[1] ?? 'image';
+      if (got?.gif) gif = new File([Uint8Array.from(atob(got.gif), (c) => c.charCodeAt(0))], `${name}.gif`, { type: 'image/gif' });
+    } catch {
+      /* not usable: the first frame stays */
+    }
+    const small = !gif && mightShrink(frame);
+    const l = await getLimits();
+    setFiles((prev) =>
+      prev.map((x) =>
+        x.key !== key ? x : gif ? { ...x, fetching: false, file: gif, preview: URL.createObjectURL(gif), ...sizeCheck(gif, l, conversation.network) } : { ...x, fetching: false, shrinking: small, stillNote: !got?.still, ...sizeCheck(frame, l, conversation.network) },
+      ),
+    );
+    if (small) makeSmaller(key, frame);
+  }
+  const shrinking = files.some((f) => f.shrinking || f.fetching); // not ready to send yet
   const unsendable = files.some((f) => f.problem);
   const drawn = drawing === null ? undefined : files.find((f) => f.key === drawing);
   // Typing what goes after a command ("/gif ca…"): what it takes, as a reminder
@@ -2513,6 +2551,8 @@ function Composer({
     const pasted = Array.from(e.clipboardData.files);
     if (pasted.length) {
       e.preventDefault();
+      const gifUrl = copiedGifUrl(e.clipboardData);
+      if (gifUrl) return void addCopiedGif(pasted[0], gifUrl);
       addFiles(pasted);
     }
   }
@@ -2611,7 +2651,7 @@ function Composer({
       {files.length > 0 && (
         <div className="pending-files">
           {files.map((p, i) => (
-            <div key={p.key} className={`pending-file${p.original || p.shrinking || p.problem || p.bigNote || p.progress !== undefined || p.voiceNote ? ' noted' : ''}${p.problem ? ' unsendable' : ''}${p.voiceNote ? ' voice-pending' : ''}`}>
+            <div key={p.key} className={`pending-file${p.original || p.shrinking || p.fetching || p.stillNote || p.problem || p.bigNote || p.progress !== undefined || p.voiceNote ? ' noted' : ''}${p.problem ? ' unsendable' : ''}${p.voiceNote ? ' voice-pending' : ''}`}>
               {p.preview && canDrawOn(p) ? (
                 <button className="edit-photo" onClick={() => setDrawing(p.key)} disabled={sending} aria-label={`Edit ${p.file.name}`} title="Crop, draw or put text on it">
                   <img src={p.preview} alt="" />
@@ -2642,6 +2682,8 @@ function Composer({
                 />
               )}
               {p.shrinking && <small className="shrink-note">Making it smaller…</small>}
+              {p.fetching && <small className="shrink-note">Getting the moving GIF…</small>}
+              {p.stillNote && <small className="shrink-note">Only a still picture: the moving GIF couldn’t be fetched. Save the GIF and add the file instead.</small>}
               {p.problem && (
                 <small className="shrink-note problem" role="alert">
                   {p.problem}

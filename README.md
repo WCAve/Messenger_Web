@@ -198,7 +198,7 @@ Back up both appdata folders:
 - Groups, the same on Signal and WhatsApp: make a new group (⋮ → New group, or New chat → New group); in Group info change the name, description and picture, add and remove people, make or dismiss admins, choose who may edit the info, send messages and add members, approve new members, the invite link, join requests, and leaving. Joining with a link is WhatsApp only (Signal's API can't); Signal's API also can't make a new invite link or remove a group picture
 - WhatsApp member labels: shown next to names in Group info and on group messages; set your own there. WhatsApp Web (and so WAHA) only knows labels set after it was linked: the Android backup import brings in the older ones (also on their own: "Import member labels only")
 - Resizable chat list: drag the divider, or double-click it to reset
-- Sending and receiving images, video, audio and files (paste, drag-and-drop or the paperclip)
+- Sending and receiving images, video, audio and files (paste, drag-and-drop or the paperclip); a GIF copied from a website is sent moving
 - Group and contact info: description, members and admins, profile pictures, shared media, docs and links
 - Delivery and read ticks, plus per-person "Read by / Delivered to" in Message info
 - Read receipts and typing indicators, both ways

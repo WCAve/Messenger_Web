@@ -318,6 +318,14 @@ export async function convertForSending(f: Source, log: (m: string) => void, lim
   }
 }
 
+/** A GIF that moves: it has more than one picture (each comes with a "graphic control" block). */
+export function isMovingGif(buf: Buffer): boolean {
+  if (buf.toString('latin1', 0, 4) !== 'GIF8') return false;
+  const block = Buffer.from([0x21, 0xf9, 0x04]);
+  const first = buf.indexOf(block);
+  return first >= 0 && buf.indexOf(block, first + 3) >= 0;
+}
+
 /** The file can't be sent: too big, and it can't be made smaller. The message says so. */
 export class TooBig extends Error {}
 

@@ -38,6 +38,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { attachmentHooks, isSafeId, isSilentVideo, localPath } from './attachments.js';
+import { isMovingGif } from './convert.js';
 import { config } from './config.js';
 import { getSettings } from './settings.js';
 import { db, kvGet, kvSet } from './db.js';
@@ -2302,14 +2303,7 @@ export function requireWa() {
   }
 }
 
-/** A GIF that moves: it has more than one picture (each comes with a "graphic control" block). */
-function isAnimatedGif(file: WaFile): boolean {
-  if (file.mimetype !== 'image/gif') return false;
-  const buf = Buffer.from(file.data, 'base64');
-  const block = Buffer.from([0x21, 0xf9, 0x04]);
-  const first = buf.indexOf(block);
-  return first >= 0 && buf.indexOf(block, first + 3) >= 0;
-}
+const isAnimatedGif = (file: WaFile) => file.mimetype === 'image/gif' && isMovingGif(Buffer.from(file.data, 'base64'));
 
 function parseDataUrl(s: string): WaFile | null {
   const m = /^data:([^;,]+)(?:;filename=([^;,]*))?;base64,([\s\S]*)$/.exec(s);

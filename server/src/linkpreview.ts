@@ -1,13 +1,15 @@
 /**
  * Link previews for messages you send: fetch the page, read its title/description/image (Open Graph
  * tags), the way Signal Desktop does. Only public addresses are fetched, so a pasted link can't make
- * the server talk to things on your own network.
+ * the server talk to things on your own network. Also fetches the moving GIF behind a picture copied from
+ * a web page (the browser only copies its first frame).
  */
 import dns from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import { config } from './config.js';
+import { isMovingGif } from './convert.js';
 
 export interface FetchedPreview {
   url: string;
@@ -39,6 +41,12 @@ export function isPrivateAddress(ip: string): boolean {
   const x = ip.toLowerCase();
   const mapped = x.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
   if (mapped) return v4Private(mapped[1]);
+  // The same in the form URLs use ([::ffff:7f00:1] is 127.0.0.1), and IPv4 behind a NAT64 gateway
+  const hex = x.match(/^(?:::ffff:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (hex) {
+    const [hi, lo] = [parseInt(hex[1], 16), parseInt(hex[2], 16)];
+    return v4Private(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+  }
   return x === '::' || x === '::1' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe8') || x.startsWith('fe9') || x.startsWith('fea') || x.startsWith('feb') || x.startsWith('ff');
 }
 
@@ -199,6 +207,27 @@ async function build(url: string): Promise<FetchedPreview | null> {
     }
   }
   return { url, title: title || host, description: description && description !== title ? description : null, image: picture };
+}
+
+const GIF_LIMIT = 40 * 1024 * 1024;
+
+/**
+ * The GIF at this address: its bytes, 'still' when it doesn't move, or null when there's no GIF (or it's too
+ * big). A site that shows a WebP often has the same picture as .gif beside it (Giphy).
+ */
+export async function fetchGif(url: string): Promise<Buffer | 'still' | null> {
+  if (!/^https?:\/\/[^\s/]+/i.test(url) || url.length > 4000) return null;
+  const asGif = url.replace(/\.webp(?=$|[?#])/i, '.gif');
+  for (const u of new Set([asGif, url])) {
+    try {
+      const r = await get(u, GIF_LIMIT, 'image/gif,image/*;q=0.5');
+      if (r.status >= 400 || r.truncated || r.body.toString('latin1', 0, 4) !== 'GIF8') continue;
+      return isMovingGif(r.body) ? r.body : 'still';
+    } catch {
+      /* try the next one */
+    }
+  }
+  return null;
 }
 
 /** Preview for an https link, or null when there's nothing to show. Results are cached for 30 minutes. */

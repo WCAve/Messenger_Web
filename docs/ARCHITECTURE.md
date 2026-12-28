@@ -218,6 +218,9 @@ server); the image test downloads the real Compact model and checks a Dutch and 
   as a document. An animated GIF goes to `sendVideo` with `mimetype: image/gif` and `convert: true`: WAHA makes the
   MP4 and GOWS sets the mark because of that mimetype (WEBJS doesn't: an ordinary video). Needs WAHA 2026.5.1 or
   newer to play on Android. If WAHA refuses, it goes as a file. Still GIFs always go as a file.
+  Signal gets the `.gif` itself: signal-cli can't mark a video as a GIF.
+  "Copy image" in a browser copies a GIF's first frame as PNG plus HTML with its address: on paste the server
+  fetches the real one (`POST /api/fetch-gif`, linkpreview.ts, public addresses only).
 - **Sending video** needs WAHA's Chrome image (`devlikeapro/waha:chrome`); Chromium lacks the codecs.
 - **A live connection can die silently** (sleep, network change, a proxy): the browser keeps waiting and
   shows nothing new. The server sends `{type:'ping'}` every 25 s; the page reconnects (and resyncs) after

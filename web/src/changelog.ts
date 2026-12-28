@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-28',
+    date: '28 December 2026',
+    items: [
+      'Pasting a GIF you copied from a website (“Copy image”) now sends the moving GIF. Before, only its first frame was sent, as a photo.',
+      'Security: link previews can no longer reach devices on your own network through an unusual way of writing an address.',
+    ],
+  },
+  {
     id: '2026-12-24-6',
     date: '24 December 2026',
     items: ['Fixed (WhatsApp): in a chat you had already read, an old message that WhatsApp delivered a second time could show up as unread.'],
