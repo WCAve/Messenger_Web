@@ -35,15 +35,13 @@ import { fillMessageSizes } from './mediasize.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import { attachmentHooks, isSafeId, isSilentVideo, localPath } from './attachments.js';
+import { attachmentHooks, isSafeId, isSilentVideo, localPath, saveDownload } from './attachments.js';
 import { isMovingGif } from './convert.js';
 import { config } from './config.js';
 import { getSettings } from './settings.js';
 import { db, kvGet, kvSet } from './db.js';
 import { broadcast } from './events.js';
-import { type Ranges, parseWaMarkup, placeMentions, toWaText } from './richtext.js';
+import { MAX_STYLES, type Ranges, parseWaMarkup, placeMentions, toWaText } from './richtext.js';
 import {
   type Attachment,
   type ConversationRow,
@@ -914,9 +912,7 @@ async function downloadMedia(m: Json, extId: string): Promise<Attachment | null>
   if (!fs.existsSync(file)) {
     const res = await waha.file(media.url);
     if (!res.ok || !res.body) return null;
-    const tmp = file + '.part';
-    await pipeline(Readable.fromWeb(res.body as never), fs.createWriteStream(tmp));
-    fs.renameSync(tmp, file);
+    await saveDownload(res, file);
   }
   const size = fs.statSync(file).size;
   const att: Attachment = { id, contentType: mimetype, filename: media.filename ?? null, size };
@@ -992,9 +988,7 @@ export function fetchWaMedia(id: string): Promise<boolean> {
         if (url) {
           const res = await waha.file(url);
           if (res.ok && res.body) {
-            const tmp = file + '.part';
-            await pipeline(Readable.fromWeb(res.body as never), fs.createWriteStream(tmp));
-            fs.renameSync(tmp, file);
+            await saveDownload(res, file);
             ok = true;
           }
         }
@@ -1133,7 +1127,8 @@ export async function richFromWa(
   mentioned?: unknown,
 ): Promise<{ body: string | null; ranges: Ranges | null }> {
   if (!text) return { body: text ?? null, ranges: null };
-  const { text: plain, styles } = parseWaMarkup(text);
+  const { text: plain, styles: all } = parseWaMarkup(text);
+  const styles = all.slice(0, MAX_STYLES);
   const found: { start: number; end: number; key: string }[] = [];
   const members = new Set<string>(conv.group_members ? JSON.parse(conv.group_members) : []);
   // The message says exactly who's mentioned ("…@lid" privacy id, or "…@c.us" number).
@@ -1143,6 +1138,7 @@ export async function richFromWa(
     if (j) listed.set(j.split('@')[0], j);
   }
   let unresolved = false;
+  let asked = 0; // each unknown privacy id is a question to WAHA: not thousands for one message
   for (const m of plain.matchAll(/@(\d{6,20})\b/g)) {
     const digits = m[1];
     const exact = listed.get(digits);
@@ -1155,7 +1151,7 @@ export async function richFromWa(
     }
     // A privacy id (any length): the number behind it, if WhatsApp or the backup told us.
     if (!key && (!exact || exact.endsWith('@lid'))) {
-      const pn = kvGet(`lid:${digits}@lid`) || (exact || digits.length >= 13 ? await resolve(`${digits}@lid`) : null);
+      const pn = kvGet(`lid:${digits}@lid`) || ((exact || digits.length >= 13) && (lidCache.has(`${digits}@lid`) || asked++ < 50) ? await resolve(`${digits}@lid`) : null);
       if (pn && !pn.endsWith('@lid')) key = keyFor(pn);
       else if (exact || kvGet(`lid:${digits}@lid`) !== undefined) {
         key = 'wa:' + `${digits}@lid`; // named once we learn whose it is (see linkGroupLids)
@@ -1208,6 +1204,31 @@ function hdParentOf(m: Json): string | null {
 }
 
 /** The HD copy: its id points to the original; its file replaces the original's if it's bigger. */
+/** A phone number and a privacy id can be one person: only "no" when we know they aren't. */
+function samePerson(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (a.endsWith('@g.us') || b.endsWith('@g.us') || a.endsWith('@lid') === b.endsWith('@lid')) return false;
+  const [lid, pn] = a.endsWith('@lid') ? [a, b] : [b, a];
+  const known = kvGet(`lidof:${pn}`);
+  return !known || known === lid;
+}
+async function inSameChat(target: MessageRow, m: Json): Promise<boolean> {
+  const chat = await resolve(chatOf(m));
+  const have = getConversation(target.conversation_id)?.wa_id;
+  return !chat || !have || samePerson(chat, have);
+}
+/**
+ * Whether `m` (an edit, an HD copy, a motion photo's video) comes from who sent `target`, in the same chat.
+ * WhatsApp can't check that for us (messages are encrypted): the receiving app has to.
+ */
+async function fromSameSender(target: MessageRow, m: Json): Promise<boolean> {
+  if (!(await inSameChat(target, m))) return false;
+  if (m.fromMe || target.outgoing) return !!m.fromMe === !!target.outgoing;
+  if (getConversation(target.conversation_id)?.kind !== 'group' || !target.author.startsWith('wa:')) return true;
+  const sender = await resolve(m.participant ?? m.author);
+  return !sender || samePerson(sender, target.author.slice(3));
+}
+
 async function mergeHdCopy(parent: MessageRow, m: Json, extId: string, history: boolean): Promise<MessageRow> {
   kvSet(`waalias:${extRawOf(extId)}`, String(parent.id));
   const atts: Attachment[] = parent.attachments ? JSON.parse(parent.attachments) : [];
@@ -1416,12 +1437,12 @@ async function ingestMessageNow(m: Json, opts: { history?: boolean } = {}): Prom
   const parentRaw = hdParentOf(m);
   if (parentRaw) {
     const parent = findMessageByExt(parentRaw);
-    if (parent) return mergeHdCopy(parent, m, extId, !!opts.history);
-    kvSet(`wahd_wait:${parentRaw}`, extId); // the original isn't here yet: keep this one until it is
+    if (parent && (await fromSameSender(parent, m))) return mergeHdCopy(parent, m, extId, !!opts.history);
+    if (!parent) kvSet(`wahd_wait:${parentRaw}`, extId); // the original isn't here yet: keep this one until it is
   } else {
     const copy = kvGet(`wahd_wait:${extRawOf(extId)}`);
     const child = copy ? findMessageByExt(copy) : undefined;
-    if (child) {
+    if (child && (await fromSameSender(child, m))) {
       kvSet(`waalias:${extRawOf(extId)}`, String(child.id));
       return child;
     }
@@ -1433,11 +1454,12 @@ async function ingestMessageNow(m: Json, opts: { history?: boolean } = {}): Prom
   if (facts.motion?.parent) {
     const parentRaw = extRawOf(facts.motion.parent);
     const parent = findMessageByExt(parentRaw);
-    if (parent) return addMotion(parent, m, extId, !!opts.history);
-    kvSet(`wamotion_wait:${parentRaw}`, extId); // the photo isn't here yet: stored as a video until it is
+    if (parent && (await fromSameSender(parent, m))) return addMotion(parent, m, extId, !!opts.history);
+    if (!parent) kvSet(`wamotion_wait:${parentRaw}`, extId); // the photo isn't here yet: stored as a video until it is
   } else {
     const v = kvGet(`wamotion_wait:${extRawOf(extId)}`);
     motionWaiting = v ? findMessageByExt(v) : undefined;
+    if (motionWaiting && !(await fromSameSender(motionWaiting, m))) motionWaiting = undefined;
   }
 
   const isGroup = chatId.endsWith('@g.us');
@@ -1971,7 +1993,7 @@ async function handleEvent(e: Json) {
       const who = p.fromMe ? 'self' : keyFor((await resolve(p.participant ?? p.from)) ?? 'unknown');
       let reactions: Reaction[] = target.reactions ? JSON.parse(target.reactions) : [];
       reactions = reactions.filter((r) => r.author !== who);
-      if (p.reaction.text) reactions.push({ emoji: p.reaction.text, author: who });
+      if (p.reaction.text) reactions.push({ emoji: String(p.reaction.text).slice(0, 64), author: who });
       emitMessage(updateMessage(target.id, { reactions: reactions.length ? JSON.stringify(reactions) : null }));
       return;
     }
@@ -2005,14 +2027,16 @@ async function handleEvent(e: Json) {
       const id = p?.revokedMessageId ?? p?.before?.id;
       const target = findMessageByExt(id);
       if (!target) return;
-      // Someone else's deletion is kept (click it to see); when you delete your own, it's gone.
-      emitMessage(deleteMessageContent(target.id, target.outgoing ? false : 'deleted'));
+      if (p.after && !(await inSameChat(target, p.after))) return;
+      // Your own deletion of your own message: gone. Any other is kept (click it to see): someone else's, a
+      // group admin's, or one we can't tell who did it.
+      emitMessage(deleteMessageContent(target.id, target.outgoing && p.after?.fromMe ? false : 'deleted'));
       emitConversation(target.conversation_id);
       return;
     }
     case 'message.edited': {
       const target = findMessageByExt(p?.editedMessageId);
-      if (!target) return;
+      if (!target || !(await fromSameSender(target, p))) return; // only who wrote it can edit it
       const conv = getConversation(target.conversation_id)!;
       const rich = await richFromWa(p.body, conv, editMentions(p));
       emitMessage(updateMessage(target.id, { body: rich.body, ranges: rich.ranges ? JSON.stringify(rich.ranges) : null, edited: 1 }));

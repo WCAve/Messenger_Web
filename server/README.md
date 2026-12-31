@@ -21,6 +21,7 @@ How it all fits together: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
 | `signal.ts` | The receive websocket and the Signal connection state; contacts/groups directory |
 | `ingest.ts` | Signal envelopes → messages, receipts, reactions, edits, calls, typing |
 | `attachments.ts` | Files: copied out of signal-cli into DATA_DIR/attachments, served by id |
+| `toolenv.ts` | The environment for ffmpeg and other helpers: without passwords and keys |
 | `convert.ts` | Making files sendable with ffmpeg (in the Docker image): HEIC/TIFF → JPEG, odd video → MP4/H.264, huge photos, videos too big to send made smaller |
 | `mediasize.ts` | Width and height of photos and videos (read from the file where Signal/WhatsApp didn't say), so the chat keeps their space before they load |
 | `pins.ts` | Pinned messages: the list per chat (with end times), pinning/unpinning (also from others: Signal pinMessage, WhatsApp "pinned a message" notices), the "… pinned a message" lines and the `pins` event |

@@ -19,6 +19,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { toolEnv } from './toolenv.js';
 
 type Ort = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -71,7 +72,7 @@ export async function ocrAvailable(): Promise<boolean> {
 
 function run(cmd: string, args: string[], timeoutMs = 30_000): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(cmd, args, { env: toolEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
     const out: Buffer[] = [];
     let err = '';
     p.stdout.on('data', (d) => out.push(d));

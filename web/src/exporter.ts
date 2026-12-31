@@ -12,6 +12,7 @@
  * Deleted messages are exported as "This message was deleted" and edits only as "edited": what a deleted
  * message said and earlier versions of edited ones stay out (the owner's choice).
  */
+import { isoTime } from './util';
 import { api, attachmentUrl } from './api';
 import { ZipWriter } from './zip';
 import type { Attachment, Conversation, Message, StyleRange } from './types';
@@ -183,7 +184,9 @@ function fileName(m: Message, a: Partial<Attachment> & { contentType: string }) 
 }
 
 function safeName(s: string) {
-  return s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 120) || 'chat';
+  const cut = s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 120);
+  // Half an emoji (cut in two at the end, or sent like that) can't go into a web address: the export would fail
+  return cut.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '_') || 'chat';
 }
 
 // ---------------------------------------------------------------------------
@@ -277,7 +280,7 @@ function toJson({ conv, messages, media, withMedia }: Ctx) {
       },
       messages: messages.map((m) => ({
         id: m.id,
-        sentAt: new Date(m.sentAt).toISOString(),
+        sentAt: isoTime(m.sentAt),
         author: m.author,
         authorName: m.authorName,
         outgoing: m.outgoing,
@@ -299,7 +302,7 @@ function toJson({ conv, messages, media, withMedia }: Ctx) {
               notAvailable: a.missing || (withMedia && media.get(a.id)?.missing) || undefined,
             })),
         sticker: m.sticker && !m.deleted ? { emoji: m.sticker.emoji, file: file(`sticker:${m.sticker.packId}:${m.sticker.stickerId}`) } : undefined,
-        replyTo: m.quote ? { authorName: m.quote.authorName, sentAt: new Date(m.quote.sentAt).toISOString(), text: quoteText(m) } : undefined,
+        replyTo: m.quote ? { authorName: m.quote.authorName, sentAt: isoTime(m.quote.sentAt), text: quoteText(m) } : undefined,
         reactions: m.reactions.length ? m.reactions.map((r) => ({ emoji: r.emoji, authorName: r.authorName })) : undefined,
         poll: m.poll && !m.deleted ? { question: m.poll.question, multiple: m.poll.multiple, options: m.poll.options.map((o) => ({ text: o.text, voters: o.voters.map((v) => v.name) })) } : undefined,
         linkPreview: m.preview && !m.deleted ? { url: m.preview.url, title: m.preview.title ?? null, description: m.preview.description ?? null } : undefined,
@@ -412,7 +415,7 @@ function toHtml({ conv, messages, media, withMedia }: Ctx) {
   for (const m of messages) {
     const day = dateStamp(m.sentAt);
     if (day !== lastDay) {
-      body.push(`<div class="day"><span>${esc(dayFmt.format(new Date(m.sentAt)))}</span></div>`);
+      body.push(`<div class="day"><span>${esc(isoTime(m.sentAt) ? dayFmt.format(new Date(m.sentAt)) : 'Unknown date')}</span></div>`);
       lastDay = day;
     }
     if (m.kind === 'system') {

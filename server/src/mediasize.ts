@@ -16,6 +16,7 @@ import { localPath } from './attachments.js';
 import { db, kvGet, kvSet } from './db.js';
 import { broadcast } from './events.js';
 import { type Attachment, getMessage, messageDto, updateMessage } from './store.js';
+import { toolEnv } from './toolenv.js';
 import { makeThumb, thumbable } from './thumbs.js';
 
 export interface Size {
@@ -133,7 +134,7 @@ function exifOrientation(t: Buffer): number {
 export function videoSize(file: string): Promise<Size | null> {
   return new Promise((resolve) => {
     let out = '';
-    const p = spawn('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:stream_side_data=rotation:stream_tags=rotate', '-of', 'json', file], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const p = spawn('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:stream_side_data=rotation:stream_tags=rotate', '-of', 'json', file], { env: toolEnv(), stdio: ['ignore', 'pipe', 'ignore'] });
     const t = setTimeout(() => p.kill('SIGKILL'), 30_000);
     p.stdout.on('data', (d) => (out += d));
     p.on('error', () => (clearTimeout(t), resolve(null)));

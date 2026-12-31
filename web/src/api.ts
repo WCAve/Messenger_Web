@@ -27,7 +27,7 @@ async function call<T>(method: string, url: string, body?: unknown, timeoutMs?: 
   const res = await fetch(url, {
     method,
     credentials: 'same-origin',
-    headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
+    headers: { 'x-messenger': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, // x-messenger: from this page, not another site
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
   });

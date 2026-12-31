@@ -24,13 +24,14 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { toolEnv } from './toolenv.js';
 
 let ffmpeg: boolean | undefined;
 let heifDec: boolean | undefined;
 
 function exists(cmd: string, arg = '-version'): Promise<boolean> {
   return new Promise((resolve) => {
-    const p = spawn(cmd, [arg], { stdio: 'ignore' });
+    const p = spawn(cmd, [arg], { env: toolEnv(), stdio: 'ignore' });
     p.on('error', () => resolve(false));
     p.on('exit', (code) => resolve(code === 0 || code === 1));
   });
@@ -38,7 +39,7 @@ function exists(cmd: string, arg = '-version'): Promise<boolean> {
 
 function run(cmd: string, args: string[], timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(cmd, args, { env: toolEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
     p.stdout.on('data', (d) => (out += d));

@@ -1178,6 +1178,15 @@ export function repairOwnTimestamp(realTs: number, conversationId?: number): Mes
   return msgById.get(m.id);
 }
 
+/** A message's time as its sender's app gave it, or null when it's not a time or lies in the future (a day's grace for wrong clocks). */
+export function validTime(t: unknown): number | null {
+  const n = Number(t);
+  return Number.isSafeInteger(n) && n >= 0 && n < Date.now() + 86400_000 ? n : null;
+}
+
+/** Without the invisible characters that turn the reading direction around: they make "…gpj.exe" look like "…exe.jpg". */
+const plainName = (name: string) => name.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+
 export function insertMessage(m: {
   conversationId: number;
   sentTs: number;
@@ -1200,6 +1209,9 @@ export function insertMessage(m: {
   extId?: string | null;
   forwarded?: number;
 }): MessageRow | undefined {
+  // Not a real time: when it arrived. A free one, or the next message at that moment counts as a repeat and is dropped
+  const sentTs = validTime(m.sentTs) ?? freeTimestamp(m.conversationId, Date.now(), m.author);
+  const attachments = m.attachments?.map((a) => (a.filename ? { ...a, filename: plainName(a.filename) } : a));
   const info = db
     .prepare(
       `INSERT OR IGNORE INTO messages
@@ -1209,13 +1221,13 @@ export function insertMessage(m: {
     )
     .run(
       m.conversationId,
-      m.sentTs,
+      sentTs,
       m.author,
       m.authorNumber ?? null,
       m.outgoing ? 1 : 0,
       m.kind ?? 'message',
       m.body ?? null,
-      m.attachments?.length ? JSON.stringify(m.attachments) : null,
+      attachments?.length ? JSON.stringify(attachments) : null,
       m.quote ? JSON.stringify(m.quote) : null,
       m.status ?? null,
       m.read ? 1 : 0,
@@ -1233,7 +1245,7 @@ export function insertMessage(m: {
       m.contacts?.length ? JSON.stringify(m.contacts) : null,
     );
   if (info.changes === 0) return undefined; // duplicate
-  touchConversation(m.conversationId, m.sentTs);
+  touchConversation(m.conversationId, sentTs);
   if (m.expiresAt) storeHooks.timersChanged();
   const id = Number(info.lastInsertRowid);
   if (m.attachments?.some((a) => a.contentType.startsWith('image/') || a.contentType.startsWith('video/'))) setImmediate(() => storeHooks.mediaAdded(id));

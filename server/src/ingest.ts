@@ -12,6 +12,8 @@ import {
   type Reaction,
   contactKey,
   findMessageAt,
+  validTime,
+  renderBody,
   findQuotedElsewhere,
   contactByKeyOrId,
   freeTimestamp,
@@ -126,7 +128,7 @@ function applyReaction(conv: ConversationRow, r: Json, reactor: string) {
   if (!target) return;
   let reactions: Reaction[] = target.reactions ? JSON.parse(target.reactions) : [];
   reactions = reactions.filter((x) => x.author !== reactor);
-  if (!r.isRemove) reactions.push({ emoji: r.emoji, author: reactor });
+  if (!r.isRemove) reactions.push({ emoji: String(r.emoji ?? '').slice(0, 64), author: reactor });
   emitMessage(updateMessage(target.id, { reactions: reactions.length ? JSON.stringify(reactions) : null }));
 }
 
@@ -151,17 +153,19 @@ function applyPollClose(conv: ConversationRow, targetTs: number, closer: string)
   emitMessage(updateMessage(target.id, { poll: JSON.stringify(poll) }));
 }
 
-function applyDelete(conv: ConversationRow, targetTs: number, deleter: string) {
+function applyDelete(conv: ConversationRow, targetTs: number, deleter: string, admin = false) {
   const target = findMessage(conv.id, targetTs);
-  if (!target || (target.author !== deleter && deleter !== 'admin')) return;
-  // Someone else's deletion is kept (click it to see); when you delete your own (from your phone), it's gone.
-  emitMessage(deleteMessageContent(target.id, target.outgoing ? false : 'deleted'));
+  if (!target || (target.author !== deleter && !admin)) return;
+  // Someone else's deletion is kept (click it to see), also an admin's of yours; when you delete your own
+  // (from your phone), it's gone.
+  emitMessage(deleteMessageContent(target.id, target.outgoing && deleter === 'self' ? false : 'deleted'));
   emitConversation(conv);
 }
 
-function applyEdit(conv: ConversationRow, edit: Json) {
+/** Only who wrote a message can edit it. Signal can't check that (it's encrypted), so the receiving app has to. */
+function applyEdit(conv: ConversationRow, edit: Json, editor: string) {
   const target = findMessage(conv.id, edit.targetSentTimestamp);
-  if (!target) return;
+  if (!target || target.author !== editor) return;
   const dm = edit.dataMessage ?? {};
   const rich = richFromSignal(dm.message, dm.mentions, dm.textStyles);
   const preview = mapPreview(dm.previews);
@@ -269,8 +273,8 @@ function handleDataMessage(dm: Json, author: Address, peer: Address, outgoing: b
 
   if (dm.reaction) return applyReaction(conv, dm.reaction, authorKey);
   if (dm.remoteDelete) return applyDelete(conv, dm.remoteDelete.targetTimestamp ?? dm.remoteDelete.timestamp, authorKey);
-  if (dm.adminDelete) return applyDelete(conv, dm.adminDelete.targetSentTimestamp, 'admin');
-  if (dm.editMessage) return applyEdit(conv, dm.editMessage);
+  if (dm.adminDelete) return applyDelete(conv, dm.adminDelete.targetSentTimestamp, authorKey, true);
+  if (dm.editMessage) return applyEdit(conv, dm.editMessage, authorKey);
   if (dm.pollVote) return applyPollVote(conv, dm.pollVote, authorKey);
   if (dm.pollTerminate) return applyPollClose(conv, dm.pollTerminate.targetSentTimestamp, authorKey);
   if (dm.pinMessage || dm.unpinMessage) {
@@ -328,11 +332,16 @@ function handleDataMessage(dm: Json, author: Address, peer: Address, outgoing: b
 
   let quote: { sentTs: number; author: string; text: string; chat?: number } | null = dm.quote
     ? {
-        sentTs: dm.quote.id,
+        sentTs: validTime(dm.quote.id) ?? 0,
         author: contactKey(dm.quote.authorUuid, dm.quote.authorNumber ?? dm.quote.author),
         text: resolveMentions(dm.quote.text, dm.quote.mentions) ?? (dm.quote.attachments?.length ? 'Attachment' : ''),
       }
     : null;
+  // What the quoted message says according to our own copy: the text in a quote is whatever the sender put there
+  const original = quote ? findMessageAt(conv.id, quote.sentTs) : undefined;
+  if (quote && original && [original.author, original.author_number].includes(quote.author) && !original.deleted && !original.edited && (original.body || original.attachments)) {
+    quote.text = original.body ? renderBody(original.body, original.ranges)?.text ?? quote.text : 'Attachment';
+  }
   // A reply in a one-to-one chat quoting a message that's not in it: a private reply to a group message.
   if (quote && conv.kind !== 'group' && !findMessageAt(conv.id, quote.sentTs)) {
     const elsewhere = findQuotedElsewhere(conv.id, quote.sentTs, quote.author);
@@ -604,7 +613,7 @@ export function handleEnvelope(payload: Json) {
     if (e.dataMessage) handleDataMessage(e.dataMessage, src, src, fromSelf);
     if (e.editMessage) {
       const dm = e.editMessage.dataMessage ?? {};
-      applyEdit(conversationFor(dm, src), e.editMessage);
+      applyEdit(conversationFor(dm, src), e.editMessage, fromSelf ? 'self' : contactKey(src.uuid, src.number));
     }
     if (e.syncMessage) {
       const sm = e.syncMessage;
@@ -615,7 +624,7 @@ export function handleEnvelope(payload: Json) {
           dest.uuid = self.uuid;
           dest.number = self.number; // note to self
         }
-        if (sent.editMessage) applyEdit(conversationFor(sent.editMessage.dataMessage ?? sent, dest), sent.editMessage);
+        if (sent.editMessage) applyEdit(conversationFor(sent.editMessage.dataMessage ?? sent, dest), sent.editMessage, 'self');
         else handleDataMessage(sent, src, dest, true);
       }
       if (sm.readMessages?.length) handleReadSync(sm.readMessages);

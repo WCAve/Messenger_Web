@@ -3,10 +3,11 @@
 # ARM emulation crashes ("Illegal instruction").
 FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY server/package.json server/
 COPY web/package.json web/
-RUN npm install --no-audit --no-fund
+# exactly the versions in package-lock.json
+RUN npm ci --no-audit --no-fund
 COPY server server
 COPY web web
 RUN npm run build

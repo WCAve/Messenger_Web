@@ -88,7 +88,7 @@ import {
   recordLoginFailure,
 } from './auth.js';
 import { config } from './config.js';
-import { addClient, broadcast, closeAllClients, stallAllClients } from './events.js';
+import { addClient, broadcast, closeAllClients, closeSession, stallAllClients } from './events.js';
 import { type Ctx, HttpError, Router, sendFile, setCookie } from './http.js';
 import { getState, recheckSoon, refreshDirectory } from './signal.js';
 import { groupRecipientId, sentTimestamp, signalApi } from './signal-api.js';
@@ -500,11 +500,13 @@ export function buildRouter(log: (level: 'info' | 'warn' | 'error', msg: string)
   r.post(
     '/api/login',
     (ctx) => {
-      const wait = loginBlocked(ctx.ip);
+      const peer = `peer:${ctx.peer}`;
+      const wait = Math.max(loginBlocked(ctx.ip), loginBlocked(peer, 50));
       if (wait) throw new HttpError(429, `Too many attempts. Try again in ${Math.ceil(wait / 60)} min.`);
       const pw = ctx.body?.password;
       if (typeof pw !== 'string' || !passwordMatches(pw)) {
         recordLoginFailure(ctx.ip);
+        recordLoginFailure(peer);
         log('warn', `failed login from ${ctx.ip}`);
         throw new HttpError(401, 'Wrong password');
       }
@@ -519,7 +521,9 @@ export function buildRouter(log: (level: 'info' | 'warn' | 'error', msg: string)
   r.post(
     '/api/logout',
     (ctx) => {
-      destroySession(ctx.cookies[SESSION_COOKIE]);
+      const session = ctx.cookies[SESSION_COOKIE];
+      destroySession(session);
+      if (session) closeSession(session);
       setCookie(ctx.res, SESSION_COOKIE, '', { expires: new Date(0), httpOnly: true, sameSite: 'Strict' });
       return { ok: true };
     },
@@ -534,7 +538,7 @@ export function buildRouter(log: (level: 'info' | 'warn' | 'error', msg: string)
     addClient(ctx.req, ctx.res, [
       { type: 'state', state: getState() },
       { type: 'wastate', state: getWaState() },
-    ]);
+    ], ctx.cookies[SESSION_COOKIE]);
   });
 
   r.get('/api/state', () => getState());

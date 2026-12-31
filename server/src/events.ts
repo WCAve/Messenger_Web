@@ -17,7 +17,10 @@ export type ServerEvent =
 const clients = new Set<ServerResponse>();
 const stalled = new WeakSet<ServerResponse>(); // tests only: connections that silently stop getting anything
 
-export function addClient(req: IncomingMessage, res: ServerResponse, initial: ServerEvent[]) {
+const sessions = new WeakMap<ServerResponse, string>(); // which sign-in a connection belongs to
+
+export function addClient(req: IncomingMessage, res: ServerResponse, initial: ServerEvent[], session = '') {
+  sessions.set(res, session);
   res.writeHead(200, {
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-store, no-transform',
@@ -67,6 +70,15 @@ export function stallAllClients() {
 export function closeAllClients() {
   for (const res of clients) res.end();
   clients.clear();
+}
+
+/** Signed out in this browser: its other tabs stop getting messages too. */
+export function closeSession(session: string) {
+  for (const res of clients) {
+    if (sessions.get(res) !== session) continue;
+    clients.delete(res);
+    res.end();
+  }
 }
 
 export function clientCount() {

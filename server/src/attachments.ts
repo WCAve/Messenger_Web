@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { config } from './config.js';
 import { signalApi } from './signal-api.js';
@@ -43,6 +43,36 @@ export function isSilentVideo(id: string): boolean | null {
   return video && !sound;
 }
 
+const KEEP_FREE = Number(process.env.KEEP_FREE_MB ?? 500) * 1024 * 1024; // the database needs room to keep working
+
+async function checkRoom(size = 0) {
+  const d = await fs.promises.statfs(config.attachmentsDir);
+  if (d.bavail * d.bsize - size < KEEP_FREE) throw new Error('not enough free disk space to download files');
+}
+
+/** Save a download. Stops while there's still disk space left, and leaves nothing behind when it fails. */
+export async function saveDownload(res: Response, file: string) {
+  const tmp = file + '.part';
+  let since = 0;
+  const watch = new Transform({
+    transform(chunk: Buffer, _enc, done) {
+      since += chunk.length;
+      if (since < 32 * 1024 * 1024) return done(null, chunk);
+      since = 0; // the size isn't always said beforehand: look again now and then
+      checkRoom().then(() => done(null, chunk), done);
+    },
+  });
+  try {
+    await checkRoom(Number(res.headers.get('content-length')) || 0);
+    await pipeline(Readable.fromWeb(res.body as never), watch, fs.createWriteStream(tmp));
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    await res.body?.cancel().catch(() => {});
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
 const inflight = new Map<string, Promise<boolean>>();
 
 /** Other sources of attachments (WhatsApp files fetched on first view), plugged in to avoid import cycles. */
@@ -59,14 +89,11 @@ export function fetchAttachment(id: string): Promise<boolean> {
   let p = inflight.get(id);
   if (!p) {
     p = (async () => {
-      const tmp = file + '.part';
       try {
-        const res = await signalApi.attachment(id);
-        await pipeline(Readable.fromWeb(res.body as never), fs.createWriteStream(tmp));
-        fs.renameSync(tmp, file);
+        await saveDownload(await signalApi.attachment(id), file);
         return true;
-      } catch {
-        fs.rmSync(tmp, { force: true });
+      } catch (e) {
+        if (/disk space/.test((e as Error).message)) console.warn(`attachment ${id}: ${(e as Error).message}`);
         return false;
       } finally {
         inflight.delete(id);

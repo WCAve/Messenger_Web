@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-31',
+    date: '31 December 2026',
+    items: [
+      'One odd message (an impossible date, a strange reaction) can no longer leave you with an empty page, and very long messages or bad web pages no longer freeze the app.',
+      'Edits and sharper photos now only count when they come from the person who sent the message. If someone else deletes a message of yours, you keep a copy: click it to see it.',
+      'Signing out also stops your other tabs, and changing the password signs every browser out.',
+      'Received files are no longer downloaded when the disk is almost full, and disguised file names (a program that looks like a photo) show their real name.',
+      'Fixed: exporting a chat could fail on a long file name with an emoji in it.',
+    ],
+  },
+  {
     id: '2026-12-28',
     date: '28 December 2026',
     items: [

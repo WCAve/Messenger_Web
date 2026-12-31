@@ -28,10 +28,11 @@ import { getPrefs, usePrefs } from '../prefs';
 import { abandonLoading, finishLoading, getState, setDraft, setHasNewer, setState, startLoading, upsertConversation, upsertMessages, useStore } from '../store';
 import type { Attachment, Conversation, LinkPreview, MediaItem, Message, Network } from '../types';
 import { NETWORK_LABEL, capsFor, useNetworkReady, useWaFeature } from '../networks';
-import { durationLabel, fileToBase64, formatDay, formatSize, formatTime, hueFor, isJumbomoji, safeHref, sameDay, untilLabel } from '../util';
+import { durationLabel, fileToBase64, formatDay, formatSize, formatTime, isoTime, hueFor, isJumbomoji, safeHref, sameDay, untilLabel } from '../util';
 import type { Markup } from '../markup';
 import { PhotoEditor } from './PhotoEditor';
 import { type PickedGif, type PickedSticker, Picker, type PickerTab } from './Picker';
+import { ErrorBoundary } from './ErrorBoundary';
 import { Dialog, GifDialog, PollDialog, PollView } from './Extras';
 import { ContactCards, ShareContactDialog } from './ContactCards';
 import { ChatRowMenu } from './Sidebar';
@@ -480,25 +481,26 @@ function MessageList({
     }
     const continued = !!prev && prev.author === m.author && sameDay(prev.sentAt, m.sentAt) && m.sentAt - prev.sentAt < 5 * 60_000 && prev.kind !== 'system';
     items.push(
-      <MessageItem
-        key={m.id}
-        m={m}
-        group={conversation.kind === 'group'}
-        label={labels.get(m.author)}
-        avatar={avatars.get(m.author)}
-        onOpenPerson={openPerson}
-        network={conversation.network}
-        continued={continued}
-        selected={selected === m.id}
-        onSelect={() => setSelected((s) => (s === m.id ? null : m.id))}
-        onReply={onReply}
-        onReplyPrivately={onReplyPrivately}
-        onEdit={onEdit}
-        onMoreReactions={onMoreReactions}
-        onOpenImage={onOpenImage}
-        onJump={jumpTo}
-        onMediaLoad={onMediaLoad}
-      />,
+      <ErrorBoundary key={m.id} fallback={<p className="system-line">This message can’t be shown.</p>}>
+        <MessageItem
+          m={m}
+          group={conversation.kind === 'group'}
+          label={labels.get(m.author)}
+          avatar={avatars.get(m.author)}
+          onOpenPerson={openPerson}
+          network={conversation.network}
+          continued={continued}
+          selected={selected === m.id}
+          onSelect={() => setSelected((s) => (s === m.id ? null : m.id))}
+          onReply={onReply}
+          onReplyPrivately={onReplyPrivately}
+          onEdit={onEdit}
+          onMoreReactions={onMoreReactions}
+          onOpenImage={onOpenImage}
+          onJump={jumpTo}
+          onMediaLoad={onMediaLoad}
+        />
+      </ErrorBoundary>,
     );
   });
 
@@ -865,7 +867,7 @@ const MessageItem = memo(function MessageItem({
     }
   }
 
-  const grouped = m.reactions.reduce<Record<string, string[]>>((acc, r) => ((acc[r.emoji] ??= []).push(r.authorName), acc), {});
+  const grouped = m.reactions.reduce<Record<string, string[]>>((acc, r) => ((acc[r.emoji] ??= []).push(r.authorName), acc), Object.create(null)); // no built-in names: a reaction can be any text
   // Groups: the sender's picture beside their first message in a row; their name and picture open their profile
   const showAvatar = group && !m.outgoing; // system lines aren't MessageItems
   const person = m.author && m.author !== 'unknown' && onOpenPerson ? () => onOpenPerson(m.author, m.authorName) : undefined;
@@ -1039,7 +1041,7 @@ const MessageItem = memo(function MessageItem({
             ) : (
               <span title="Edited before edit history was kept">edited</span>
             ))}
-          <time dateTime={new Date(m.sentAt).toISOString()}>{formatTime(m.sentAt)}</time>
+          <time dateTime={isoTime(m.sentAt)}>{formatTime(m.sentAt)}</time>
           {m.outgoing && <StatusMark status={m.status} />}
         </span>
       </div>

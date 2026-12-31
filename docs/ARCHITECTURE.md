@@ -85,6 +85,17 @@ Small settings, caches and one-off flags. `<x>` is a variable part.
 | `hidden_sticker_packs` | Signal pack ids hidden in the sticker manager (still installed in Signal): left out of the picker, its search and ⭐ (`/api/stickers` marks them `hidden`) |
 | `*_v1`, `*_v2` (e.g. `wa_dupes_v1`, `wa_hd_pairs_v2`, `wa_mention_lids_v1`) | one-off clean-ups done; bump the version to run one again |
 
+## What other people send can't be trusted
+
+Messages are end-to-end encrypted, so Signal and WhatsApp can't check their contents: this app has to.
+- **Edits, HD copies, motion videos** count only from the sender of the message they're about, in the same chat
+  (`applyEdit`; `fromSameSender` in whatsapp.ts). A privacy id and a number we can't match get the benefit of the doubt.
+- **Deletions**: content is really erased only when you delete your own message; anything else keeps a copy.
+- **Times** (`validTime`): impossible or more than a day ahead becomes the time of arrival.
+- **Text**: parsing must stay fast for any 64,000 characters (it runs on the only thread): e2e96 times it.
+- **Downloads** go through `saveDownload` (keeps `KEEP_FREE_MB` free, cleans up).
+- **Requests**: `fromElsewhere` (http.ts) refuses other sites; the page sends `x-messenger`.
+
 ## WAHA engines (WEBJS and GOWS)
 
 GOWS is the recommended default (README, docker-compose.yml, Unraid template). The mock and the tests

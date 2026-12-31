@@ -26,12 +26,22 @@ function startOfDay(ts: number) {
   return d.getTime();
 }
 
+/** Whether it's a time at all: a date that can't exist makes the formatters (and with them the page) fail. */
+const real = (ts: number) => !Number.isNaN(new Date(ts).getTime());
+
+/** For <time> and exports; empty when it isn't a time. */
+export function isoTime(ts: number) {
+  return real(ts) ? new Date(ts).toISOString() : '';
+}
+
 export function formatTime(ts: number) {
+  if (!real(ts)) return '';
   return timeFmt.format(ts);
 }
 
 /** For the chat list: time today, "Yesterday", weekday this week, otherwise a date. */
 export function formatListTime(ts: number) {
+  if (!real(ts)) return '';
   const days = Math.round((startOfDay(Date.now()) - startOfDay(ts)) / 86400_000);
   if (days === 0) return timeFmt.format(ts);
   if (days === 1) return 'Yesterday';
@@ -41,6 +51,7 @@ export function formatListTime(ts: number) {
 
 /** For day separators in a chat. */
 export function formatDay(ts: number) {
+  if (!real(ts)) return 'Unknown date';
   const days = Math.round((startOfDay(Date.now()) - startOfDay(ts)) / 86400_000);
   if (days === 0) return 'Today';
   if (days === 1) return 'Yesterday';

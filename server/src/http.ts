@@ -28,6 +28,7 @@ export interface Ctx<B = any> {
   query: URLSearchParams;
   body: B;
   ip: string;
+  peer: string; // the machine that connected (a proxy, or the client itself)
   cookies: Record<string, string>;
   status: number;
 }
@@ -73,6 +74,22 @@ export function setCookie(
   if (opts.sameSite) parts.push(`SameSite=${opts.sameSite}`);
   const prev = res.getHeader('set-cookie');
   res.setHeader('set-cookie', [...(Array.isArray(prev) ? prev : prev ? [String(prev)] : []), parts.join('; ')]);
+}
+
+/**
+ * Another website (or another app on the same machine) making your browser send this. The page itself adds
+ * x-messenger; elsewhere that takes a permission (CORS preflight) that's never given. Without it, the browser's
+ * Origin has to be this address. Programs that aren't browsers send no Origin.
+ */
+function fromElsewhere(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (!origin || req.headers['x-messenger'] || req.headers['x-messenger-upload']) return false;
+  try {
+    const host = new URL(origin).host;
+    return host !== req.headers.host && host !== req.headers['x-forwarded-host'];
+  } catch {
+    return true; // "null"
+  }
 }
 
 async function readBody(req: IncomingMessage, limit: number): Promise<unknown> {
@@ -202,11 +219,15 @@ export class Router {
       query: url.searchParams,
       body: undefined,
       ip: fwd || peer || 'unknown',
+      peer: peer || 'unknown',
       cookies: parseCookies(req.headers.cookie),
       status: 200,
     };
     const started = performance.now();
+    // Not signed in: at most half a minute to send a password (uploads get hours)
+    const slow = route.auth ? undefined : setTimeout(() => req.destroy(), 30_000);
     try {
+      if (req.method !== 'GET' && req.method !== 'HEAD' && fromElsewhere(req)) throw new HttpError(403, 'Request from another site');
       if (route.auth && !this.opts.isAuthed(ctx)) throw new HttpError(401, 'Not logged in');
       if (route.raw) {
         if (req.headers['x-messenger-upload'] !== '1') throw new HttpError(400, 'Missing upload header');
@@ -224,6 +245,8 @@ export class Router {
       if (status >= 500) this.opts.log('error', `${req.method} ${url.pathname}: ${(e as Error).stack ?? e}`);
       if (!res.headersSent) sendJson(res, status, { error: (e as Error).message });
       else res.end();
+    } finally {
+      clearTimeout(slow);
     }
     // Answers that should always be quick (opening a chat, the chat list): note it when they weren't
     const ms = Math.round(performance.now() - started);

@@ -14,6 +14,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { toolEnv } from './toolenv.js';
 import { localPath } from './attachments.js';
 import { config } from './config.js';
 import { jpegOrientation } from './mediasize.js';
@@ -43,7 +44,7 @@ const inflight = new Map<string, Promise<{ file: string | null; tiny: string | n
 
 function ffmpeg(args: string[]): Promise<boolean> {
   return new Promise((resolve) => {
-    const p = spawn('ffmpeg', args, { stdio: 'ignore' });
+    const p = spawn('ffmpeg', args, { env: toolEnv(), stdio: 'ignore' });
     const t = setTimeout(() => p.kill('SIGKILL'), 60_000);
     p.on('error', () => (clearTimeout(t), resolve(false)));
     p.on('exit', (code) => (clearTimeout(t), resolve(code === 0)));

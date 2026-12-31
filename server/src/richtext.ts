@@ -36,6 +36,9 @@ function validRange(r: { start?: unknown; length?: unknown }, textLength: number
 }
 
 /** Keep only well-formed ranges; drop mentions that overlap an earlier one. */
+/** More formatting than this in one message is noise that slows the page down: the rest shows as plain text. */
+export const MAX_STYLES = 1000;
+
 export function cleanRanges(text: string, ranges: { mentions?: unknown; styles?: unknown }): Ranges | null {
   const mentions: MentionRange[] = [];
   const styles: StyleRange[] = [];
@@ -51,6 +54,7 @@ export function cleanRanges(text: string, ranges: { mentions?: unknown; styles?:
   if (Array.isArray(ranges.styles)) {
     for (const s of ranges.styles as StyleRange[]) {
       if (s && validRange(s, text.length) && isStyle(s.style)) styles.push({ start: s.start, length: s.length, style: s.style });
+      if (styles.length >= MAX_STYLES) break;
     }
   }
   if (!mentions.length && !styles.length) return null;
@@ -276,12 +280,25 @@ function waCloser(s: string, from: number, end: number, m: { mark: string }) {
 export function parseWaMarkup(input: string): { text: string; styles: StyleRange[] } {
   let out = '';
   const styles: StyleRange[] = [];
+  // Where a marker has no partner up ahead, the next one of its kind there hasn't either: without
+  // remembering that, a long text full of loose asterisks is searched over and over (20 s for 64,000).
+  const none = new Map<string, { upTo: number; end: number }>();
+  const closer = (from: number, end: number, m: { mark: string }) => {
+    const n = none.get(m.mark);
+    if (n && from < n.upTo && end <= n.end) return -1;
+    const at = waCloser(input, from, end, m);
+    if (at < 0) {
+      const line = m.mark === '```' ? -1 : input.indexOf('\n', from);
+      none.set(m.mark, line >= 0 && line < end ? { upTo: line, end: Infinity } : { upTo: end, end });
+    }
+    return at;
+  };
   const walk = (start: number, end: number) => {
     let i = start;
     while (i < end) {
       const m = waOpener(input, i, end);
       if (m) {
-        const close = waCloser(input, i + m.mark.length, end, m);
+        const close = closer(i + m.mark.length, end, m);
         if (close > 0) {
           const s0 = out.length;
           if (m.style === 'MONOSPACE') out += input.slice(i + m.mark.length, close);

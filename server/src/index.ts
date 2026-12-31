@@ -9,6 +9,7 @@ import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { signOutIfPasswordChanged } from './auth.js';
 import { config } from './config.js';
 import { db, kvGet, kvSet } from './db.js';
 import { sendFile, sendJson } from './http.js';
@@ -119,6 +120,8 @@ function serveStatic(req: http.IncomingMessage, res: http.ServerResponse) {
   }
   sendFile(res, file, headers, req.method === 'HEAD');
 }
+
+if (signOutIfPasswordChanged()) log('info', 'the password changed: every browser is signed out');
 
 const handler: http.RequestListener = async (req, res) => {
   res.setHeader('x-frame-options', 'DENY');

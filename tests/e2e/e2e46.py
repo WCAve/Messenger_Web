@@ -38,6 +38,8 @@ with sync_playwright() as p:
         return name, zipfile.ZipFile(path)
 
     # Several chats from the menu
+    # a long file name that would be cut in the middle of an emoji (that made the whole export fail)
+    r = urllib.request.Request('http://127.0.0.1:8080/mock/incoming', json.dumps({'from': 'alice', 'text': 'lange naam', 'extra': {'attachments': [{'id': 'lang.bin', 'contentType': 'application/octet-stream', 'filename': 'a' * 99 + '😀' * 5 + '.bin', 'size': 3}]}}).encode(), {'content-type': 'application/json'}); urllib.request.urlopen(r).read(); time.sleep(1)
     name, z = export(lambda: (page.click('button[aria-label=Menu]'), page.click('[role=menuitem]:has-text("Export chats")')), pick=('Alice de Vries', 'Familie'))
     names = z.namelist(); print(name, len(names)); print('\n'.join(n for n in names if 'media/' not in n))
     assert re.match(r'Messenger export \d{4}-\d\d-\d\d\.zip', name)

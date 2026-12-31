@@ -32,8 +32,15 @@ See [everything it can do](#what-works), and what it can't.
 
 ## Install on Unraid
 
-This assumes the setup used during development: all containers in **bridge** mode, talking to each other through the Unraid host's IP.
-In bridge mode the Signal API and WAHA ports are reachable by anything on your LAN; WAHA is protected by its API key, the Signal API has no login. Use this only on a network you trust.
+The three containers talk to each other over a Docker network of their own, so nothing else on your home network can reach the Signal API (it has **no login**: anyone who can reach it can read and send your Signal messages) or WAHA.
+
+In the Unraid terminal, once:
+
+```sh
+docker network create messenger
+```
+
+And check that **Settings → Docker → Preserve user defined networks** is on (Docker has to be stopped to change it).
 
 ### 1. Signal API (skip for WhatsApp only)
 
@@ -42,13 +49,14 @@ Install **Signal-API** from Community Applications and change its defaults befor
 1. **Mode**: `json-rpc` (or `json-rpc-native`).
 2. **Receive Schedule**: click **Remove** (in json-rpc mode the container refuses to start while `AUTO_RECEIVE_SCHEDULE` exists, even empty).
 3. **Add another Path, Port, Variable…** → Variable `JSON_RPC_RECEIVE_MODE` = `manual`.
-4. **Apply**, then fix the folder ownership in the Unraid terminal and start it again:
+4. **Network Type**: *Custom: messenger*, and remove the port (8739).
+5. **Apply**, then fix the folder ownership in the Unraid terminal and start it again:
 
    ```sh
    chown -R 1000:1000 /mnt/cache/appdata/signal-api
    ```
 
-Note the host port (the template's default is **8739**).
+Remember the container's name: Messenger Web finds it by that.
 
 ### 2. WAHA (skip for Signal only)
 
@@ -68,7 +76,9 @@ Install **WAHA** with the image for the engine you picked, and set:
 - `WHATSAPP_DEFAULT_ENGINE`: `GOWS` or `WEBJS`, matching the image. WAHA's other engines aren't supported.
 - Keep its sessions folder (`/app/.sessions`) on appdata so the link survives updates.
 
-Note the host port you gave it (for example **6523**). You don't need to link WhatsApp in WAHA's own dashboard: Messenger Web creates the session and shows the QR code.
+- **Network Type**: *Custom: messenger*, and remove the port. (WAHA's own dashboard can't be opened then; you don't need it.)
+
+You don't need to link WhatsApp in WAHA's own dashboard: Messenger Web creates the session and shows the QR code.
 
 ### 3. Messenger Web
 
@@ -81,9 +91,12 @@ wget -O my-messenger-web.xml https://raw.githubusercontent.com/WCAve/Messenger_W
 
 **Docker → Add Container** → *messenger-web*, then set:
 
+- **Network Type**: *Custom: messenger*.
 - **Password**: 8+ characters, longer is better.
-- **Signal API URL**: `http://<unraid-ip>:8739`, or `off`.
-- **WAHA URL**: `http://<unraid-ip>:6523`, and **WAHA API key**: the key from step 2. Leave the URL empty for Signal only.
+- **Signal API URL**: `http://<name of the Signal container>:8080`, or `off`.
+- **WAHA URL**: `http://<name of the WAHA container>:3000`, and **WAHA API key**: the key from step 2. Leave the URL empty for Signal only.
+
+The ports in these addresses are the ones inside the containers. To check: `http://<unraid-ip>:8739/v1/about` shouldn't open from another computer.
 
 If the GitHub repository is private, its image is private too: make the package public (GitHub → Packages → messenger_web → Package settings), or `docker login ghcr.io -u WCAve` on Unraid with a token that has `read:packages`.
 
@@ -111,7 +124,7 @@ See [docker-compose.yml](docker-compose.yml). Then link your phones as in [step 
 
 Browsers only allow desktop notifications on HTTPS pages (or `localhost`). Over plain `http://<unraid-ip>:3000` everything else works, but notifications stay off and Messenger Web explains why. Options:
 
-- **Tailscale (Unraid 7):** edit messenger-web, turn on **Use Tailscale**, give it a hostname, enable **Serve**, and apply. Approve it with the link in the container log, then open the `https://…ts.net` address from any device on your tailnet.
+- **Tailscale (Unraid 7):** edit messenger-web, turn on **Use Tailscale**, give it a hostname, enable **Serve**, and apply. Approve it with the link in the container log, then open the `https://…ts.net` address from any device on your tailnet. Using only that address? Set `SECURE_COOKIES=true`.
 - **Reverse proxy** with a certificate: Nginx Proxy Manager, SWAG or Caddy in front of port 3000. Set `SECURE_COOKIES=true`.
 - **Certificate in messenger-web itself:** mount a PEM certificate and key and set `TLS_CERT_FILE` and `TLS_KEY_FILE`. Messenger Web then serves HTTPS on its port.
 - **Only for one browser on your LAN:** Firefox `about:config` → add the server's IP to `dom.securecontext.allowlist`; Chrome/Edge `chrome://flags/#unsafely-treat-insecure-origin-as-secure` → add `http://<unraid-ip>:3000`. Restart the browser.
@@ -134,7 +147,7 @@ Back up both appdata folders:
 
 - Your Signal keys and message history live on the server. Anyone with the password, or with access to the appdata folders, can read and send as you. Treat it like a logged-in Signal Desktop.
 - Keep it on your LAN or behind a VPN (Tailscale, WireGuard). If you put it behind a reverse proxy with HTTPS, set `SECURE_COOKIES=true`.
-- Login is rate-limited (10 failed attempts per IP per 15 minutes) and sessions are http-only, same-site cookies.
+- Login is rate-limited (10 failed attempts per IP per 15 minutes, 50 per connecting machine such as a proxy) and sessions are http-only, same-site cookies. Changing `APP_PASSWORD` signs every browser out.
 - When a contact's safety number changes, signal-api follows `JSON_RPC_TRUST_NEW_IDENTITIES` (default `on-first-use`). Verify safety numbers on your phone.
 
 ## Settings
@@ -157,6 +170,7 @@ Back up both appdata folders:
 | `TLS_CERT_FILE` / `TLS_KEY_FILE` | (none) | PEM certificate and key: serve HTTPS directly |
 | `SESSION_DAYS` | `30` | How long a browser stays signed in |
 | `MAX_UPLOAD_MB` | `100` | Largest attachment sent in one go (bigger files are uploaded in pieces) |
+| `KEEP_FREE_MB` | `500` | Received files aren't downloaded when that would leave less free disk space than this |
 | `MAX_FILE_MB` | `2048` | Largest file you can pick to send; uploaded in pieces with a progress bar |
 | `SEND_LIMIT_MB` | `95` | Largest attachment Signal takes; bigger videos are made smaller on the server (ffmpeg) to fit |
 | `WA_SEND_LIMIT_MB` | `36` | The same for WhatsApp (WAHA takes at most 50 MB per request, and a file grows by a third on the way) |

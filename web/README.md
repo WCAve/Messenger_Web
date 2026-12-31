@@ -32,6 +32,7 @@ with a comment saying what it does; this is the map.
 | `Chat.tsx` | The open chat: header, message list, attachments, lightbox, composer (map in its header) |
 | `InfoPanel.tsx` | Right panel: chat info, search in chat / go to date, message info, a group member's profile (`PersonPanel`, from their name or picture in a group message) |
 | `GroupManage.tsx` | Group management parts of chat info, New group, join by link |
+| `ErrorBoundary.tsx` | Safety net: a message or chat that can't be drawn shows a note instead of blanking the page |
 | `PhotoEditor.tsx` | The editor for an attached photo (crop, draw, text, hide), opened with ✎ on it above the message box; the drawing is in `markup.ts` |
 | `Picker.tsx` | Emoji / sticker / GIF picker (opened by the composer's own buttons, no tabs then; resizable, size in localStorage `picker-size`) |
 | `StickerManager.tsx` | Sticker manager |

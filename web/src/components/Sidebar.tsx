@@ -7,6 +7,7 @@
  * What's new, refresh, sign out), per-row menus (pin, mute, archive, mark unread), the notifications banner, and the
  * resizer on its right edge.
  */
+import { ErrorBoundary } from './ErrorBoundary';
 import { type FormEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { getState, setState, upsertConversation, useStore } from '../store';
@@ -164,7 +165,9 @@ export function Sidebar({ onLogout }: { onLogout: () => void }) {
         <p className="muted archived-note">Archived chats come back when a new message arrives, unless they're muted. Archiving only applies to Messenger Web.</p>
         <nav className="chat-list" aria-label="Archived chats">
           {list.map((c) => (
-            <ChatRow key={c.id} c={c} active={c.id === activeId} typing={typingKind(typing[c.id])} draft={c.id !== activeId ? drafts[c.id]?.text : undefined} />
+            <ErrorBoundary key={c.id} fallback={<p className="muted pad">{c.title}: this chat can’t be shown</p>}>
+              <ChatRow c={c} active={c.id === activeId} typing={typingKind(typing[c.id])} draft={c.id !== activeId ? drafts[c.id]?.text : undefined} />
+            </ErrorBoundary>
           ))}
         </nav>
       </aside>
@@ -291,14 +294,15 @@ export function Sidebar({ onLogout }: { onLogout: () => void }) {
         )}
         {query && found && list.length > 0 && <h3 className="list-heading">Chats</h3>}
         {list.map((c) => (
-          <ChatRow
-            key={c.id}
-            c={c}
-            active={c.id === activeId}
-            typing={typingKind(typing[c.id])}
-            draft={c.id !== activeId ? drafts[c.id]?.text : undefined}
-            drag={!query && c.pinnedAt ? drag : undefined}
-          />
+          <ErrorBoundary key={c.id} fallback={<p className="muted pad">{c.title}: this chat can’t be shown</p>}>
+            <ChatRow
+              c={c}
+              active={c.id === activeId}
+              typing={typingKind(typing[c.id])}
+              draft={c.id !== activeId ? drafts[c.id]?.text : undefined}
+              drag={!query && c.pinnedAt ? drag : undefined}
+            />
+          </ErrorBoundary>
         ))}
         {!query && !list.length && filter !== 'all' && <p className="muted pad empty-filter">No {filter === 'signal' ? 'Signal' : 'WhatsApp'} chats{archivedMode ? ' archived' : ''}.</p>}
         {found && found.some((r) => filter === 'all' || conversations[r.conversationId]?.network === filter) && (

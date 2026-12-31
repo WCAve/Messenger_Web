@@ -50,9 +50,8 @@ with sync_playwright() as p:
     page.wait_for_selector('.shrink-note:has-text("Big video")')
     print('note:', page.locator('.shrink-note').inner_text())
     page.click('textarea'); page.keyboard.type('Filmpje'); page.keyboard.press('Enter')
-    page.wait_for_selector('.upload-progress', timeout=5000)
-    page.locator('.pending-files').screenshot(path=S + '/e2e59-progress.png')
-    print('progress:', page.locator('.upload-progress').inner_text())
+    # seen and read in one go: on a fast computer it's gone a moment later
+    print('progress:', page.wait_for_function("document.querySelector('.upload-progress')?.innerText", timeout=5000, polling=10).json_value())
     sent = None
     for _ in range(240):
         s = [x for x in get(8080, '/mock/sent') if x.get('base64_attachments')]

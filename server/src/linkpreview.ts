@@ -147,7 +147,13 @@ function clean(s: string | undefined | null, max: number) {
 
 /** Content of <meta property|name="key" content="…"> in either attribute order. */
 function meta(html: string, keys: string[]): string | null {
-  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+  const open = /<meta\b/gi;
+  while (open.exec(html)) {
+    // Found by hand: a pattern for the whole tag gets very slow on a page full of tags that never end
+    const end = html.indexOf('>', open.lastIndex);
+    if (end < 0) break;
+    const tag = html.slice(open.lastIndex - 5, end + 1);
+    open.lastIndex = end;
     const name = /\b(?:property|name)\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1]?.toLowerCase();
     if (!name || !keys.includes(name)) continue;
     const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
@@ -166,9 +172,17 @@ function decodeHtml(body: Buffer, type: string): string {
   }
 }
 
+function titleOf(html: string): string | null {
+  const open = /<title\b/i.exec(html);
+  const from = open ? html.indexOf('>', open.index) + 1 : 0;
+  if (!from) return null;
+  const close = /<\/title>/i.exec(html.slice(from));
+  return close ? html.slice(from, from + close.index) : null;
+}
+
 export function parsePage(html: string, pageUrl: string) {
   const head = html.slice(0, 300_000);
-  const title = clean(meta(head, ['og:title', 'twitter:title']) ?? /<title[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1], 200);
+  const title = clean(meta(head, ['og:title', 'twitter:title']) ?? titleOf(head), 200);
   const description = clean(meta(head, ['og:description', 'twitter:description', 'description']), 300);
   const img = meta(head, ['og:image', 'og:image:url', 'og:image:secure_url', 'twitter:image', 'twitter:image:src']);
   let image: string | null = null;

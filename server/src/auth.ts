@@ -5,7 +5,7 @@
  */
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { db } from './db.js';
+import { db, kvGet, kvSet } from './db.js';
 
 export const SESSION_COOKIE = 'sw_session';
 
@@ -34,6 +34,20 @@ export function destroyAllSessions() {
   db.prepare('DELETE FROM sessions').run();
 }
 
+/**
+ * At startup: a different APP_PASSWORD than last time signs every browser out. Remembered as a salted scrypt
+ * hash. The first time there's nothing to compare with, so nobody is signed out.
+ */
+export function signOutIfPasswordChanged(): boolean {
+  const [salt, was] = (kvGet('password_check') ?? '').split(':');
+  if (was && crypto.scryptSync(config.password, salt, 32).toString('hex') === was) return false;
+  const fresh = crypto.randomBytes(16).toString('hex');
+  kvSet('password_check', `${fresh}:${crypto.scryptSync(config.password, fresh, 32).toString('hex')}`);
+  if (!was) return false;
+  destroyAllSessions();
+  return true;
+}
+
 export function activeSessionCount(): number {
   return db.prepare<[number], { n: number }>('SELECT count(*) AS n FROM sessions WHERE expires_at > ?').get(Date.now())!.n;
 }
@@ -45,16 +59,18 @@ export function isValidSession(token: string | undefined): boolean {
 }
 
 // --- brute-force protection: 10 failed attempts per IP per 15 minutes ---
+// Behind a proxy that IP is what the connecting machine says it is. So that machine itself (`peer:…`) also has
+// a limit, a higher one because it can be a proxy with several people behind it.
 const failures = new Map<string, { count: number; until: number }>();
 
-export function loginBlocked(ip: string): number {
+export function loginBlocked(ip: string, max = 10): number {
   const f = failures.get(ip);
   if (!f) return 0;
   if (f.until < Date.now()) {
     failures.delete(ip);
     return 0;
   }
-  return f.count >= 10 ? Math.ceil((f.until - Date.now()) / 1000) : 0;
+  return f.count >= max ? Math.ceil((f.until - Date.now()) / 1000) : 0;
 }
 
 export function recordLoginFailure(ip: string) {
